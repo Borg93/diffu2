@@ -7,9 +7,13 @@ as the like-for-like baseline. Also the PSNR of each run's pages to SGLang exact
 and prints one line per run.
 
     python score_sglang.py [cpu|cuda] [run,run,...]
+
+SCORE_PAGES=40 (30 Nov) scores the runs drawn on all 40 captured pages instead (folders sglang40_*, our R and F on
+all 40, the reference of the PSNR sglang40_seeded_bf16) and writes scores40.json.
 """
 
 import json
+import os
 import sys
 from pathlib import Path
 from statistics import fmean
@@ -23,7 +27,8 @@ from diffu_page.quality.judge import TrOCRJudge
 
 B = Path("/mnt/scratch/gabriel/moss_bench")
 O = B / "set40/out"
-PAGES = 12
+PAGES = int(os.environ.get("SCORE_PAGES", "12"))
+PREFIX, REFERENCE = ("sglang_", "sglang_exact") if PAGES == 12 else (f"sglang{PAGES}_", f"sglang{PAGES}_seeded_bf16")
 
 
 def psnr(a: Image.Image, b: Image.Image) -> float:
@@ -38,14 +43,14 @@ def main() -> None:
     jobs = [job for _, job in plan_groups(pages, page_groups(pages))[0]][:PAGES]
     judge = TrOCRJudge(device=device)
     runs = {"ours_R": [O / f"R/{j.name}.jpg" for j in jobs], "ours_F": [O / f"F/{j.name}.jpg" for j in jobs]}
-    for d in sorted(O.glob("sglang_*/")):
+    for d in sorted(O.glob(f"{PREFIX}*/")):
         files = [d / f"page_{k}.jpg" for k in range(PAGES)]
         if all(f.exists() for f in files):
             runs[d.name] = files
     only = sys.argv[2].split(",") if len(sys.argv) > 2 else None  # run names, in this order
     if only:
         runs = {name: runs[name] for name in only if name in runs}
-    exact = [Image.open(O / f"sglang_exact/page_{k}.jpg") for k in range(PAGES)]
+    exact = [Image.open(O / f"{REFERENCE}/page_{k}.jpg") for k in range(PAGES)]
     ours = [Image.open(f) for f in runs["ours_R"]]  # the runs drawn from our noise seeds (page_seeds) compare with these
     scores = {}
     for name, files in runs.items():
@@ -59,7 +64,7 @@ def main() -> None:
                         "page_cers": cers}
         print(f"{name:32s} CER {scores[name]['cer']:.4f}  PSNR to SGLang exact {fmean(closeness):.1f} dB"
               f"  to ours R {fmean(to_ours):.1f} dB", flush=True)
-    (O / "scores.json").write_text(json.dumps(scores, indent=1))
+    (O / ("scores.json" if PAGES == 12 else f"scores{PAGES}.json")).write_text(json.dumps(scores, indent=1))
 
 
 if __name__ == "__main__":

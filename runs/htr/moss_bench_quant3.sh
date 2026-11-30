@@ -13,21 +13,35 @@ tmux kill-session -t =poolread 2>/dev/null; tmux kill-window -t htr:parse2 2>/de
 export CUDA_VISIBLE_DEVICES=2 HF_HUB_OFFLINE=1 OMP_NUM_THREADS=8 CUDA_HOME=/usr/local/cuda-13.0
 export PATH=$CUDA_HOME/bin:/mnt/scratch/gabriel/envs/sglang_moss/bin:$PATH
 cudnn='"attention_backend": "torch_cudnn_sdpa"'; fp8a='"attention_backend": "fp8_fa_sm120"'; sage='"attention_backend": "sage_attn"'
-gs='{"guidance_stop": 0.5, "page_seeds": true}'
-for row in "stack_fp8_rowwise_eager|fp8_rowwise|$cudnn|sglang_moss" \
-           "stack_mxfp8_fp8attn_eager|mxfp8|$fp8a|sglang_moss" \
-           "stack_mxfp8_sage_eager|mxfp8|$sage|attn_sm120"; do
-  IFS='|' read -r kind p attn env <<< "$row"
-  server="{\"disable_autocast\": true, $attn, \"component_attention_backends\": {\"text_encoder\": \"torch_sdpa\"}}"
-  log "sglang $kind: $server $gs precision $p"
-  ( while sleep 1; do nvidia-smi --query-gpu=memory.used --format=csv,noheader,nounits -i 2; done > $O/sglang_$kind.mem ) & watch=$!
-  DIFFU_SGLANG_DIT_PRECISION=$p PYTHONPATH=$PWD/runs/htr/moss_bench SGLANG_EXTERNAL_MODEL_PACKAGE=diffu_sglang_moss timeout 5400 /mnt/scratch/gabriel/envs/$env/bin/python $B/sglang_bench.py \
-      /mnt/scratch/gabriel/models/moss/hf-diffu-moss-above $O/captured12 $O/sglang_$kind "$server" "$gs" > $O/sglang_$kind.log 2>&1 \
-    && log "sglang $kind done; peak $(sort -n $O/sglang_$kind.mem | tail -n 1) MiB; seconds $(grep '^{"page' $O/sglang_$kind.log | python3 -c "import sys,json;print([json.loads(l).get('seconds') for l in sys.stdin])")" \
-    || log "sglang $kind FAILED: $(grep -v '^ *$' $O/sglang_$kind.log | tail -n 5 | cut -c1-400)"
+regional=', "enable_torch_compile": true, "regional_compile": true'
+gs='"guidance_stop": 0.5, "page_seeds": true'
+# 30 Nov 13:50, added: on the 36 s stack (MXFP8, SageAttention, regional compile): 24 and 20 steps, guidance stopped at
+# 0.4, and SageAttention without MXFP8 (which of the two moves the page); then the winner and the plain seeded bf16
+# run on all 40 captured pages (folders sglang40_*), for a read-back on more than 12 pages.
+# kind | precision (none = bf16) | attention | compile | sampling | python env | captured pages
+for row in "sglang_stack_fp8_rowwise_eager|fp8_rowwise|$cudnn||{$gs}|sglang_moss|captured12" \
+           "sglang_stack_mxfp8_fp8attn_eager|mxfp8|$fp8a||{$gs}|sglang_moss|captured12" \
+           "sglang_stack_mxfp8_sage_eager|mxfp8|$sage||{$gs}|attn_sm120|captured12" \
+           "sglang_stack_bf16_sage|none|$sage|$regional|{$gs}|attn_sm120|captured12" \
+           "sglang_stack_mxfp8_sage_steps24|mxfp8|$sage|$regional|{$gs, \"num_inference_steps\": 24}|attn_sm120|captured12" \
+           "sglang_stack_mxfp8_sage_steps20|mxfp8|$sage|$regional|{$gs, \"num_inference_steps\": 20}|attn_sm120|captured12" \
+           "sglang_stack_mxfp8_sage_stop04|mxfp8|$sage|$regional|{\"guidance_stop\": 0.4, \"page_seeds\": true}|attn_sm120|captured12" \
+           "sglang40_stack_mxfp8_sage|mxfp8|$sage|$regional|{$gs}|attn_sm120|captured" \
+           "sglang40_seeded_bf16|none|$cudnn||{$gs}|sglang_moss|captured"; do
+  IFS='|' read -r kind p attn comp extra env pages <<< "$row"
+  server="{\"disable_autocast\": true, $attn, \"component_attention_backends\": {\"text_encoder\": \"torch_sdpa\"}$comp}"
+  [ -n "$comp" ] && ext=moss_bench_ext || ext=diffu_sglang_moss
+  [ $p = none ] && prec= || prec=$p
+  log "$kind: $server $extra ${prec:+precision $prec}"
+  ( while sleep 1; do nvidia-smi --query-gpu=memory.used --format=csv,noheader,nounits -i 2; done > $O/$kind.mem ) & watch=$!
+  ${prec:+env DIFFU_SGLANG_DIT_PRECISION=$prec} env PYTHONPATH=$PWD/runs/htr/moss_bench SGLANG_EXTERNAL_MODEL_PACKAGE=$ext timeout 7200 /mnt/scratch/gabriel/envs/$env/bin/python $B/sglang_bench.py \
+      /mnt/scratch/gabriel/models/moss/hf-diffu-moss-above $O/$pages $O/$kind "$server" "$extra" > $O/$kind.log 2>&1 \
+    && log "$kind done; peak $(sort -n $O/$kind.mem | tail -n 1) MiB; seconds $(grep '^{"page' $O/$kind.log | python3 -c "import sys,json;print([json.loads(l).get('seconds') for l in sys.stdin])")" \
+    || log "$kind FAILED: $(grep -v '^ *$' $O/$kind.log | tail -n 5 | cut -c1-400)"
   kill $watch 2>/dev/null; sleep 10
 done
 log "read-back of every SGLang run"
 timeout 3600 uv run python runs/htr/moss_bench/score_sglang.py cuda > $O/scores.log 2>&1 && log "scores: $(grep CER $O/scores.log | tr '\n' ';')" || log "scores FAILED: $(tail -n 4 $O/scores.log | cut -c1-400)"
+SCORE_PAGES=40 timeout 3600 uv run python runs/htr/moss_bench/score_sglang.py cuda > $O/scores40.log 2>&1 && log "scores, 40 pages: $(grep CER $O/scores40.log | tr '\n' ';')" || log "scores40 FAILED: $(tail -n 4 $O/scores40.log | cut -c1-400)"
 log "finished (quant3)"
 sleep 30; tmux new-session -d -s poolread "SERVE=/mnt/scratch/gabriel/htr/serve/parse-selftrain2-draftv1 SEQS=128 DRAFT=16 bash runs/htr/pool_rest_read.sh 2>&1 | tee -a runs/htr/pool_rest_read.log"; log "pool read started again"
