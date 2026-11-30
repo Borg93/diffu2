@@ -19,5 +19,5 @@ $PY runs/htr/rlvr/compare_eval.py sft ${P}_s192 --json $E2/sft_vs_${P}_s192.json
 DATA=/mnt/scratch/gabriel/htr/rlvr/data_dev_all SPLITS=monitor SKIP=vllm,served runs/htr/rlvr/eval_pilot.sh $R/$P/checkpoints/step_192/policy/weights/model/consolidated ${P}_s192_dev974 > $E2/${P}_s192_dev974.log 2>&1 && log "dev974 done" || log "dev974 FAILED: $(tail -n 3 $E2/${P}_s192_dev974.log | cut -c1-300)"
 $PY runs/htr/rlvr/compare_eval.py sft_dev974 ${P}_s192_dev974 --json $E2/dev974_sft_vs_${P}_s192.json > $E2/dev974_sft_vs_${P}_s192.txt 2>&1
 $PY runs/htr/rlvr/compare_eval.py pilot2b_s256_dev974 ${P}_s192_dev974 --json $E2/dev974_pilot2b_vs_${P}_s192.json > $E2/dev974_pilot2b_vs_${P}_s192.txt 2>&1
-log "pool read (pool_v4)"
+log "pool read (pool_v4)"; tmux has-session -t =htr 2>/dev/null || tmux new-session -d -s htr  # pool_rest_read.sh opens its server in a window of htr
 tmux new-session -d -s poolread "SERVE=/mnt/scratch/gabriel/htr/serve/parse-selftrain2-draftv1 SEQS=128 DRAFT=16 bash runs/htr/pool_rest_read.sh 2>&1 | tee -a runs/htr/pool_rest_read.log"; log "pool read started"
