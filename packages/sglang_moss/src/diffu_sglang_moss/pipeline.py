@@ -110,6 +110,13 @@ class DiffuMOSSImagePipeline(MOSSImagePipeline):
 
     pipeline_config_cls = DiffuMOSSImagePipelineConfig
 
+    def _get_extra_allowed_modules_for_role(self, role: RoleType, task_name: str) -> set[str]:
+        """The VAE loaded in the encoder role too (disaggregated serving): the reference stage runs there and encodes
+        the sample page with it, as SGLang's own image-editing pipelines (Flux 2, Qwen-Image-Edit) are given it by
+        name; without it the stage is built with no VAE and a request with a sample fails."""
+        extra = super()._get_extra_allowed_modules_for_role(role, task_name)
+        return extra | {"vae"} if role == RoleType.ENCODER else extra
+
     def create_pipeline_stages(self, server_args: ServerArgs) -> None:
         transformer = Path(self.model_path) / "transformer"
         reference = takes_reference(transformer)
