@@ -50,6 +50,14 @@ done before, with its measurements, is in git history (`git log -p -- TODO.md`).
       `--sigma-shift 1/3` toward the clean end (MOSS_RUNS). Left: draw each arm's steps 1,000 and 2,000 on held-out
       pages with a sample of the same scribe and of another, and on the Space's templates, beside step 10,257;
       then decide the next, larger run (the project's hours end 30 Dec 2026, about 125,000 left).
+      Result (29 Nov, MOSS_RUNS): no gain; step 10,257 already follows the hand on held-out windows, from its own
+      scribe's sample and another's. Region crops (`region_long`) the same, no better.
+- [ ] **Paper sample + a crop per box (owner, 30 Nov; Leonardo):** the whole sample for the paper and look, a crop
+      over each text box for its hand (`--keep-sample`, `runs/paper_crops`, 2,000 steps from 10,257). Left: the
+      crossed swap test (paper and hand each from its own scribe or another's) when the chain ends; then pages whose
+      boxes take different hands, which need training pairs built for it (no real page gives them).
+- [ ] **Where the Space's path loses the hand (30 Nov; Leonardo, `hand_eval/space_real`):** the Space's prompt, its
+      sample cut, both, and a template, one at a time on the held-out windows. Left: score and look; fix that input.
 - [ ] A faint sample's ink is beyond the model's range: from the 1687 sample (ink L 48.7) the model itself draws L 17-21
       at every guidance that writes, and at guidance 1 no line is readable. No student of this model can follow it:
       the model itself has to learn it.
