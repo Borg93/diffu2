@@ -117,6 +117,50 @@ def test_region_crop_cache_in_shards_then_finished_is_the_cache_one_run_writes(
         assert all(torch.equal(a, b) for a, b in zip(ours.region_crops, one_run.region_crops, strict=True))
 
 
+@pytest.fixture(scope="module")
+def kept_cache(tiny_pair_cache: Path, crop_manifest: Path, tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """The tiny pairs' cache with its region crops beside each entry's whole sample."""
+    out = tmp_path_factory.mktemp("kept_cache") / "cache"
+    write_region_crop_cache(
+        tiny_pair_cache, crop_manifest, out, RegionCropCacheSettings(device="cpu", keep_sample=True)
+    )
+    return out
+
+
+def test_region_crop_cache_keeping_the_sample_holds_it_as_the_first_cache_did_beside_the_same_crops(
+    tiny_pair_cache: Path, crop_cache: Path, kept_cache: Path
+) -> None:
+    firsts = {entry.file: entry for entry in read_entries(tiny_pair_cache)}
+    crops_only = {entry.file: entry for entry in read_entries(crop_cache)}
+
+    entries = read_entries(kept_cache)
+
+    origin = read_record(kept_cache).region_crops
+    assert origin is not None and origin.sample_kept
+    for entry in entries:
+        kept, first = load_sample(kept_cache, entry, "cpu"), load_sample(tiny_pair_cache, firsts[entry.file], "cpu")
+        lone = load_sample(crop_cache, crops_only[entry.file], "cpu")
+        assert first.reference is not None and kept.reference is not None
+        assert torch.equal(kept.reference, first.reference)
+        assert entry.reference_size == firsts[entry.file].reference_size
+        assert entry.region_crops == crops_only[entry.file].region_crops
+        assert all(torch.equal(a, b) for a, b in zip(kept.region_crops, lone.region_crops, strict=True))
+
+
+def test_flow_matching_loss_reads_a_kept_sample_beside_the_region_crops(tiny_moss_dit: Path, kept_cache: Path) -> None:
+    dit = MossTransformer.from_pretrained(str(tiny_moss_dit), torch_dtype=torch.float32).eval()
+    sample = load_sample(kept_cache, read_entries(kept_cache)[0], "cpu")
+    noise = torch.randn(sample.target.shape, generator=torch.Generator().manual_seed(0))
+
+    with torch.no_grad():
+        with_sample, crops_alone = (
+            flow_matching_loss(dit, drawn, 0.5, noise).item()
+            for drawn in (sample, sample.model_copy(update={"reference": None}))
+        )
+
+    assert with_sample != crops_alone
+
+
 def test_flow_matching_loss_reads_an_entry_s_region_crops_each_at_its_offset(
     tiny_moss_dit: Path, crop_cache: Path
 ) -> None:

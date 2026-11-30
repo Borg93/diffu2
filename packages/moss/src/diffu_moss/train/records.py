@@ -61,8 +61,9 @@ class AdapterRecord(JsonRecord):
 class RegionCropOrigin(BaseModel):
     """What a cache of region crops was made from (:mod:`diffu_moss.train.region_crops`): the cache whose entries' target
     latents and prompts it holds (``cache``), the manifest of region crops it encoded (``crops``), where its crops lie
-    (``place``), how many it holds, and how many of the first cache's entries its manifest's builder left out, by
-    reason."""
+    (``place``), how many it holds, how many of the first cache's entries its manifest's builder left out, by
+    reason, and whether its entries keep their whole sample beside the crops (``sample_kept``: the page's paper and
+    look from the sample, each region's hand from its crop)."""
 
     model_config = ConfigDict(frozen=True)
 
@@ -71,6 +72,7 @@ class RegionCropOrigin(BaseModel):
     place: CropPlace
     region_crops: int
     skipped: dict[str, int]
+    sample_kept: bool = Field(default=False, exclude_if=lambda kept: not kept)
 
 
 class CacheRecord(JsonRecord):

@@ -92,7 +92,7 @@ from diffu_moss.train.records import (
     Progress,
 )
 from diffu_moss.train.sigmas import draw_sigmas
-from diffu_moss.transformer import CropPlace, MossTransformer, ReferencePlace
+from diffu_moss.transformer import CropPlace, MossTransformer, ReferenceOffset, ReferencePlace
 
 app = typer.Typer(add_completion=False, rich_markup_mode="rich")
 console = Console()
@@ -274,8 +274,9 @@ def flow_matching_loss(
 ) -> Tensor:
     """The flow-matching loss of one sample at noise level ``sigma``: the drawn image's clean latents noised to it
     (``(1 - sigma) * image + sigma * noise``), the DiT's velocity for them from the prompt and the clean reference (if
-    the sample has one; its region crops instead, each at its offset, in a cache of region crops, on the reference
-    axis by the DiT's ``region_crop_index``, which :func:`train` sets to ``shared`` for them), and its mean squared
+    the sample has one; its region crops, each at its offset, in a cache of region crops, on the reference axis by
+    the DiT's ``region_crop_index``, which :func:`train` sets to ``shared`` for them, after the sample where the cache
+    kept it), and its mean squared
     error from ``noise - image``, over the drawn image's tokens alone. With ``compute_dtype`` the DiT runs in that
     dtype's autocast (its weight cache off), else in its weights' own dtypes."""
     image = sample.target.float()
@@ -286,8 +287,11 @@ def flow_matching_loss(
     references = None if sample.reference is None else [sample.reference]
     offsets = None
     if sample.region_crops:
-        references = sample.region_crops
-        offsets = [crop.offset for crop in sample.entry.region_crops or ()]
+        crop_offsets: list[ReferenceOffset] = [crop.offset for crop in sample.entry.region_crops or ()]
+        if sample.reference is None:
+            references, offsets = sample.region_crops, crop_offsets
+        else:  # the kept sample lies by the DiT's reference_place, the crops over their boxes
+            references, offsets = [sample.reference, *sample.region_crops], [None, *crop_offsets]
     precision = (
         nullcontext()
         if compute_dtype is None

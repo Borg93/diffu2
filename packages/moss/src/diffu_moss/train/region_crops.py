@@ -14,7 +14,8 @@ read here (``region_crops.jsonl``, its build's record ``region_crops.json`` besi
 
 Each row of the manifest gives the cache entry it names its crops: written under ``--out`` by the same file name, its
 target's latents and its prompt's embeddings (if the cache holds them) copied from the first cache as they are, its
-whole sample left out, and each crop encoded by the VAE of the model directory the first cache was made with (or
+whole sample left out (kept with ``--keep-sample``: the sample above the page for its paper and look, a crop over
+each region for its hand), and each crop encoded by the VAE of the model directory the first cache was made with (or
 ``--model``'s) as the cache encodes a reference (:func:`diffu_moss.latents.encode_latents` of
 :func:`diffu_moss.latents.image_pixels`), stored as ``region_crop_0``, ``region_crop_1``, ... in the row's order, in
 bfloat16. The entry records its crops in that order (:class:`diffu_moss.train.cache.CachedRegionCrop`: their source and
@@ -119,14 +120,16 @@ def read_region_crops(manifest: Path) -> list[RegionCropRow]:
 
 
 class RegionCropCacheSettings(BaseModel):
-    """Where a cache of region crops is encoded and which share of its rows this run encodes (``shard`` of ``shards``:
-    the places ``shard``, ``shard + shards``, ...; one shard is every row)."""
+    """Where a cache of region crops is encoded, which share of its rows this run encodes (``shard`` of ``shards``:
+    the places ``shard``, ``shard + shards``, ...; one shard is every row) and whether each entry keeps its whole
+    sample beside its crops (``keep_sample``)."""
 
     model_config = ConfigDict(frozen=True)
 
     device: str = "cuda"
     shard: int = Field(default=0, ge=0)
     shards: int = Field(default=1, ge=1)
+    keep_sample: bool = False
 
     @model_validator(mode="after")
     def _shard_within_shards(self) -> Self:
@@ -148,16 +151,27 @@ def crop_latents(pipe: ModularPipeline, path: Path, size: tuple[int, int]) -> Te
 
 
 def region_crop_entry(
-    pipe: ModularPipeline, cache: Path, entry: CacheEntry, row: RegionCropRow, crops: Path
+    pipe: ModularPipeline,
+    cache: Path,
+    entry: CacheEntry,
+    row: RegionCropRow,
+    crops: Path,
+    *,
+    keep_sample: bool = False,
 ) -> tuple[CacheEntry, dict[str, Tensor]]:
     """``entry`` of ``cache`` given ``row``'s crops (their images under ``crops``, the manifest's directory) in place
-    of its sample: its entry and its tensors (in :data:`diffu_moss.train.cache.CACHE_DTYPE`, on the CPU), its target's
-    latents and prompt embeddings those of ``cache`` as they are."""
+    of its sample, or beside it with ``keep_sample``: its entry and its tensors (in
+    :data:`diffu_moss.train.cache.CACHE_DTYPE`, on the CPU), its target's latents, prompt embeddings and kept sample
+    those of ``cache`` as they are."""
     written = load_file(str(cache / entry.file))
-    tensors = {name: written[name] for name in ("target", "prompt_embeds") if name in written}
+    kept = ("target", "prompt_embeds", "reference") if keep_sample else ("target", "prompt_embeds")
+    tensors = {name: written[name] for name in kept if name in written}
     for index, crop in enumerate(row.crops):
         tensors[region_crop_tensor(index)] = crop_latents(pipe, crops / crop.file, crop.size)
-    lined = entry.model_copy(update={"reference_size": None, "region_crops": [crop.cached() for crop in row.crops]})
+    sample_size = entry.reference_size if "reference" in tensors else None
+    lined = entry.model_copy(
+        update={"reference_size": sample_size, "region_crops": [crop.cached() for crop in row.crops]}
+    )
     return lined, {name: tensor.to("cpu", CACHE_DTYPE).contiguous() for name, tensor in tensors.items()}
 
 
@@ -197,7 +211,9 @@ def write_region_crop_cache(
             with safe_open(str(out / row.entry), framework="pt") as done:
                 lined.append(CacheEntry.model_validate_json(done.metadata()["entry"]))
             continue
-        entry, tensors = region_crop_entry(pipe, cache, entries[row.entry], row, crops.parent)
+        entry, tensors = region_crop_entry(
+            pipe, cache, entries[row.entry], row, crops.parent, keep_sample=settings.keep_sample
+        )
         partial = out / f"{row.entry}.partial"
         save_file(tensors, str(partial), metadata={"entry": entry.model_dump_json()})
         partial.rename(out / row.entry)
@@ -214,6 +230,7 @@ def write_region_crop_cache(
         place=build.place,
         region_crops=sum(len(row.crops) for row in rows),
         skipped=build.skipped,
+        sample_kept=settings.keep_sample,
     )
     record = source.model_copy(
         update={"entries": {form: forms[form] for form in source.entries}, "region_crops": origin}
@@ -247,10 +264,17 @@ def main(
             "without --shards over --out then finishes the cache",
         ),
     ] = 1,
+    keep_sample: Annotated[
+        bool,
+        typer.Option(
+            help="keep each entry's whole sample beside its crops: the sample above the page for its paper and look, "
+            "a crop over each region for its hand"
+        ),
+    ] = False,
 ) -> None:
     """Cache region crops in place of whole samples: each entry's crops encoded, its latents and prompt as cached."""
     try:
-        settings = RegionCropCacheSettings(device=device, shard=shard, shards=shards)
+        settings = RegionCropCacheSettings(device=device, shard=shard, shards=shards, keep_sample=keep_sample)
         record = write_region_crop_cache(cache, crops, out, settings, model=model)
     except ValueError as error:  # the arguments' fault: a finished cache, a manifest of another cache, ...
         raise typer.BadParameter(str(error)) from error
