@@ -18,6 +18,9 @@ gs='"guidance_stop": 0.5, "page_seeds": true'
 # 30 Nov 13:50, added: on the 36 s stack (MXFP8, SageAttention, regional compile): 24 and 20 steps, guidance stopped at
 # 0.4, and SageAttention without MXFP8 (which of the two moves the page); then the winner and the plain seeded bf16
 # run on all 40 captured pages (folders sglang40_*), for a read-back on more than 12 pages.
+# 14:10, added after the first read-back (guidance stopped at 0.5 reads 1.4 points worse than guiding every step, on
+# 10 of 12 pages): the 36 s stack with guidance stopped at 0.75 and not at all, and plain bf16 guiding every step with
+# our seeds (the reference with no loss), on 12 pages and the last two on all 40.
 # kind | precision (none = bf16) | attention | compile | sampling | python env | captured pages
 for row in "sglang_stack_fp8_rowwise_eager|fp8_rowwise|$cudnn||{$gs}|sglang_moss|captured12" \
            "sglang_stack_mxfp8_fp8attn_eager|mxfp8|$fp8a||{$gs}|sglang_moss|captured12" \
@@ -26,7 +29,12 @@ for row in "sglang_stack_fp8_rowwise_eager|fp8_rowwise|$cudnn||{$gs}|sglang_moss
            "sglang_stack_mxfp8_sage_steps24|mxfp8|$sage|$regional|{$gs, \"num_inference_steps\": 24}|attn_sm120|captured12" \
            "sglang_stack_mxfp8_sage_steps20|mxfp8|$sage|$regional|{$gs, \"num_inference_steps\": 20}|attn_sm120|captured12" \
            "sglang_stack_mxfp8_sage_stop04|mxfp8|$sage|$regional|{\"guidance_stop\": 0.4, \"page_seeds\": true}|attn_sm120|captured12" \
+           "sglang_stack_mxfp8_sage_stop075|mxfp8|$sage|$regional|{\"guidance_stop\": 0.75, \"page_seeds\": true}|attn_sm120|captured12" \
+           "sglang_stack_mxfp8_sage_stop10|mxfp8|$sage|$regional|{\"guidance_stop\": 1.0, \"page_seeds\": true}|attn_sm120|captured12" \
+           "sglang_seeded_bf16_stop10|none|$cudnn||{\"guidance_stop\": 1.0, \"page_seeds\": true}|sglang_moss|captured12" \
            "sglang40_stack_mxfp8_sage|mxfp8|$sage|$regional|{$gs}|attn_sm120|captured" \
+           "sglang40_stack_mxfp8_sage_stop075|mxfp8|$sage|$regional|{\"guidance_stop\": 0.75, \"page_seeds\": true}|attn_sm120|captured" \
+           "sglang40_seeded_bf16_stop10|none|$cudnn||{\"guidance_stop\": 1.0, \"page_seeds\": true}|sglang_moss|captured" \
            "sglang40_seeded_bf16|none|$cudnn||{$gs}|sglang_moss|captured"; do
   IFS='|' read -r kind p attn comp extra env pages <<< "$row"
   server="{\"disable_autocast\": true, $attn, \"component_attention_backends\": {\"text_encoder\": \"torch_sdpa\"}$comp}"
