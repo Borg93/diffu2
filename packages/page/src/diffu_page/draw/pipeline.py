@@ -17,7 +17,8 @@ and :func:`require_moss` refuses any other. Two sets of blocks are built:
 A page is planned with :class:`PagePlanBlocks`; each of its crops is drawn on its own with the crop pipeline, judged
 line by line (:mod:`diffu_page.quality.judge`) and labelled (:func:`diffu_page.draw.blocks.ground_truth.crop_labels`).
 Draw, judge and labels are separate stages, so each can run as its own worker; :func:`draw_crop` runs the three in one
-process, and :func:`repair_lines` draws a crop's rejected lines again in place.
+process (:func:`judged_crop` the last two, for a crop drawn by any engine), and :func:`repair_lines` draws a crop's
+rejected lines again in place.
 """
 
 from __future__ import annotations
@@ -25,6 +26,7 @@ from __future__ import annotations
 import copy
 import math
 from collections.abc import Callable, Sequence
+from enum import StrEnum
 from pathlib import Path
 from typing import Self, override
 
@@ -158,10 +160,24 @@ PAGE_GUIDANCE_SCALE = 2.0
 PAGE_GUIDANCE_STOP = 0.5
 
 
+class Engine(StrEnum):
+    """What draws a crop: our crop pipeline in this process, or an SGLang Diffusion server with the
+    ``diffu_sglang_moss`` plugin (``diffu-run --sglang-url``)."""
+
+    OURS = "ours"
+    SGLANG = "sglang"
+
+
 class DrawSettings(BaseModel):
     """How every crop is drawn.
 
     Attributes:
+        engine: What draws each crop: ``ours``, our crop pipeline in this process (:func:`load_pipeline`), or
+            ``sglang``, an SGLang Diffusion server with the ``diffu_sglang_moss`` plugin that the run is given by URL,
+            sent the prompt, sample, size and seed our pipeline would draw from
+            (:mod:`diffu_page.draw.request`). The two draw nearly the same page, not the same pixels, so a table is
+            drawn by one. The server's request takes no setting of how the model computes, samples or guides beyond
+            the steps and the guidance scale, so those keep their defaults, and it guides every step.
         steps: Denoising steps per crop.
         guidance_scale: Classifier-free guidance scale; exactly 1 samples without guidance (one pass a step). ``None``
             is MOSS-Image's own (3, its demo's).
@@ -206,6 +222,7 @@ class DrawSettings(BaseModel):
 
     model_config = ConfigDict(frozen=True)
 
+    engine: Engine = Engine.OURS
     steps: int = Field(default=50, ge=1)
     guidance_scale: float | None = PAGE_GUIDANCE_SCALE
     reference_guidance_scale: float = 1.0
@@ -227,6 +244,42 @@ class DrawSettings(BaseModel):
     @model_validator(mode="after")
     def _moss_inference_fits(self) -> Self:
         _ = self.moss_inference  # MossInference validates itself: a package refuses compile_blocks
+        return self
+
+    @model_validator(mode="after")
+    def _sglang_request_takes_them(self) -> Self:
+        """An SGLang server is sent the prompt, sample, size, seed, steps and guidance scale alone: every other setting
+        that changes how a crop is drawn would be dropped on the way, so it is refused here."""
+        if self.engine is not Engine.SGLANG:
+            return self
+        dropped = {
+            "compile_blocks": self.compile_blocks,
+            "precision": self.precision is not Precision.BF16,
+            "text_encoder_precision": self.text_encoder_precision is not Precision.BF16,
+            "aoti_package": self.aoti_package is not None,
+            "sampler": self.sampler is not Sampler.EULER,
+            "cache": self.cache is not None,
+            "sampling_shift": self.sampling_shift is not None,
+            "reference_guidance_scale": self.guides_reference,
+            "guidance_stop": self.guidance_stop != 1.0,
+            "repair_passes": self.repair_passes > 0,
+            "fuse_loras": self.fuse_loras,
+        }
+        why = {
+            "guidance_stop": "the server guides every step: set it to 1",
+            "repair_passes": "a repair redraws latents inside our own denoise loop",
+            "fuse_loras": "the server draws with the model it serves",
+        }
+        asked = [
+            f"{name} ({why.get(name, "the server's request has no such field")})"
+            for name, is_asked in dropped.items()
+            if is_asked
+        ]
+        if asked:
+            raise ValueError(
+                f"the sglang engine cannot draw with {'; '.join(asked)}: the server is sent the prompt, sample, size, "
+                "seed, steps and guidance scale alone"
+            )
         return self
 
     @property
@@ -286,9 +339,14 @@ def load_pipeline(
         ValueError: If the directory is not MOSS-Image's, the guidance settings do not go together, a LoRA is no
             adapter of the DiT or does not fit it, the transformer's layers are to be compiled, quantized or packaged
             around LoRAs that are not fused, or the precision or package does not fit the device, this process or the
-            model.
+            model, or ``settings`` draw with an SGLang server (``engine`` ``sglang``), which our pipeline is not.
         RuntimeError: If a component failed to load.
     """
+    if settings.engine is Engine.SGLANG:
+        raise ValueError(
+            "these draw settings draw with an SGLang server (engine sglang), not our pipeline: draw with "
+            "diffu-run --sglang-url <server>, or set engine to ours"
+        )
     reworked = settings.needs_fused_loras
     if loras and reworked and not settings.fuse_loras:
         raise ValueError(
@@ -341,6 +399,15 @@ def draw_crop(
             if the model reads a window's sample cut from its line boxes and none are given.
     """
     image = _draw(pipe, plan, seed=seed, reference=reference, settings=settings, reference_lines=reference_lines)
+    return judged_crop(image, plan, name=name, settings=settings, judge=judge)
+
+
+def judged_crop(
+    image: Image.Image, plan: CropPlan, *, name: str, settings: DrawSettings, judge: Judge | None = None
+) -> DrawnCrop:
+    """``image``, drawn from ``plan`` by any engine, as the crop ``name``: every line judged by ``judge`` (the default
+    TrOCR judge on ``settings.device`` if none), and labelled with the lines the judge could not confirm tagged
+    ``unclear``."""
     verdicts = (judge or default_judge(settings.device))(image, plan.lines)
     labels = crop_labels(plan, verdicts, max_line_cer=settings.max_line_cer, image_name=f"{name}.jpg")
     return DrawnCrop(

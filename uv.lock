@@ -446,6 +446,7 @@ version = "0.1.0"
 source = { editable = "packages/runner" }
 dependencies = [
     { name = "diffu-page" },
+    { name = "httpx" },
     { name = "lance-ray" },
     { name = "pydantic" },
     { name = "pylance" },
@@ -457,6 +458,7 @@ dependencies = [
 [package.metadata]
 requires-dist = [
     { name = "diffu-page", editable = "packages/page" },
+    { name = "httpx", specifier = ">=0.28" },
     { name = "lance-ray", specifier = "==0.5.0" },
     { name = "pydantic", specifier = ">=2" },
     { name = "pylance", specifier = "==13.0.0" },

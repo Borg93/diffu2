@@ -8,6 +8,7 @@ license = "Apache-2.0"
 authors = [{ name = "Gabriel Borg" }]
 dependencies = [
     "diffu-page",
+    "httpx>=0.28",  # the client of an SGLang Diffusion server that draws the pages in place of our pipeline
     "lance-ray==0.5.0",  # the sink: lance-ray's streaming write commits from the driver as pages are drawn
     "pydantic>=2",
     "pylance==13.0.0",  # Lance itself: Blob v2 columns need file format 2.2

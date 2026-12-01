@@ -6,10 +6,11 @@ committed to the run's Lance table as they are drawn.
 ``run.jsonl`` holds one :class:`diffu_page.draw.jobs.PageJob` per line, each with its own ``id``; ``draw.json`` the
 :class:`diffu_page.draw.pipeline.DrawSettings` the pages are drawn with, whole (a field it leaves out keeps its
 default); ``--lora hand=<adapter>`` draws every page with a LoRA too (a MOSS-Image hand's adapter,
-``diffu-moss-convert-lora``'s). Ray Data reads the run file, plans each page on CPU workers (an opening becomes its two pages), draws the
-pages with ``--gpus`` times ``--actors-per-gpu`` actors (a ``map_batches`` actor pool) and the driver writes them to
-``<out>/pages.lance`` (:mod:`diffu_runner.table`) every ``--commit-every`` pages; ``<out>/runs/`` keeps each run's
-settings and counts. A run into an ``--out`` that holds a table resumes it: the pages drawn are skipped and those that
+``diffu-moss-convert-lora``'s); ``"engine": "sglang"`` in ``draw.json`` and ``--sglang-url http://host:port`` have an
+SGLang Diffusion server draw the pages instead of each actor's own pipeline (:mod:`diffu_runner.sglang`). Ray Data
+reads the run file, plans each page on CPU workers (an opening becomes its two pages), draws the pages with ``--gpus``
+times ``--actors-per-gpu`` actors (a ``map_batches`` actor pool) and the driver writes them to ``<out>/pages.lance``
+(:mod:`diffu_runner.table`) every ``--commit-every`` pages; ``<out>/runs/`` keeps each run's settings and counts. A run into an ``--out`` that holds a table resumes it: the pages drawn are skipped and those that
 failed are drawn again. A page is named and seeded by its id, as ``diffu-generate`` names and seeds it, so a page comes
 out the same from either. Everything that can be checked before the cluster loads a model is checked first
 (:class:`RunRefused`). docs/INFERENCE.md is the guide.
@@ -33,9 +34,10 @@ from ray.data import Dataset
 
 from diffu_page.cli.options import Loras, lora_dirs
 from diffu_page.draw.jobs import PageJob
-from diffu_page.draw.pipeline import DrawSettings, require_moss
+from diffu_page.draw.pipeline import DrawSettings, Engine, require_moss
 from diffu_page.output import console, validation_problems
 from diffu_page.settings import settings
+from diffu_runner.sglang import SGLangError, SGLangServer
 from diffu_runner.stages import Attention, DrawActor, DrawConfig, JudgeModel, plan_rows
 from diffu_runner.table import FILE_FORMAT, PAGES, SCHEMA, drawn_ids, drop_failed, run_counts
 
@@ -61,6 +63,9 @@ class RunConfig(BaseModel):
             planning with no CPU at all.
         attention: The kernel the models' attention runs on (``auto``: PyTorch's pick): a way to rule a kernel in or
             out, not a draw setting, so a resumed run may change it.
+        sglang_url: The SGLang Diffusion server (with the ``diffu_sglang_moss`` plugin) that draws the pages when the
+            draw settings' engine is ``sglang``, and only then: where the run draws, not what it draws, so a resumed
+            run may point at another server.
     """
 
     model_config = ConfigDict(frozen=True)
@@ -71,6 +76,19 @@ class RunConfig(BaseModel):
     cpus_per_actor: float = Field(default=1.0, ge=0)
     commit_every: int = Field(default=64, ge=1)
     attention: Attention = Attention.AUTO
+    sglang_url: str | None = None
+
+    @model_validator(mode="after")
+    def _sglang_url_with_the_sglang_engine(self) -> Self:
+        engine = self.draw.settings.engine
+        if engine is Engine.SGLANG and self.sglang_url is None:
+            raise ValueError("the sglang engine draws each page with an SGLang server: give its --sglang-url")
+        if engine is not Engine.SGLANG and self.sglang_url is not None:
+            raise ValueError(
+                f"an SGLang server ({self.sglang_url}) draws only with the sglang engine, and these draw settings "
+                f"draw with {engine.value}: set engine to sglang in the draw settings, or leave out --sglang-url"
+            )
+        return self
 
     @model_validator(mode="after")
     def _draws_where_it_runs(self) -> Self:
@@ -292,6 +310,29 @@ def check_drawn_alike(out: Path, draw: DrawConfig) -> None:
             )
 
 
+def check_server(config: RunConfig) -> None:
+    """Check a run that draws with an SGLang server can: it draws with the model the server serves, so with no LoRAs
+    of its own, and the server answers.
+
+    Raises:
+        RunRefused: If the run gives LoRAs, or the server does not answer its health check.
+    """
+    if config.sglang_url is None:
+        return
+    if config.draw.loras:
+        raise RunRefused(
+            f"the sglang engine draws with the model the server serves, so with none of the LoRAs given "
+            f"({', '.join(config.draw.loras)}): serve a model with them merged, or draw with the ours engine"
+        )
+    server = SGLangServer(config.sglang_url)
+    try:
+        server.check()
+    except SGLangError as error:
+        raise RunRefused(str(error)) from error
+    finally:
+        server.close()
+
+
 def check_run(pages: list[PageJob], config: RunConfig, out: Path) -> None:
     """Everything about a run that can be checked before the cluster loads a model.
 
@@ -299,6 +340,7 @@ def check_run(pages: list[PageJob], config: RunConfig, out: Path) -> None:
         RunRefused: If the run cannot start as asked.
     """
     check_settings(config.draw.settings)
+    check_server(config)
     index = check_model(config.draw.model)
     check_judge(config.draw.judge)
     check_pages(pages, config.draw, index)
@@ -333,7 +375,12 @@ def draw_dataset(planned: Dataset, config: RunConfig, *, run: str) -> Dataset:
     """
     return planned.repartition(target_num_rows_per_block=1).map_batches(
         DrawActor,
-        fn_constructor_kwargs={"draw": config.draw, "run": run, "attention": config.attention.value},
+        fn_constructor_kwargs={
+            "draw": config.draw,
+            "run": run,
+            "attention": config.attention.value,
+            "sglang_url": config.sglang_url,
+        },
         batch_size=1,
         concurrency=config.actors,
         num_gpus=config.gpus_per_actor,
@@ -462,6 +509,13 @@ def main(
         str | None, typer.Option(help="the HTR model's pinned Hub revision ('' for a directory)")
     ] = settings.htr_revision,
     lora: Loras = None,
+    sglang_url: Annotated[
+        str | None,
+        typer.Option(
+            help="the SGLang Diffusion server (diffu_sglang_moss plugin) that draws the pages, as http://host:port; "
+            "only with engine sglang in the draw settings"
+        ),
+    ] = None,
 ) -> None:
     """Draw a run file's pages across a Ray cluster into a Lance table, resuming the table if it is there."""
     try:
@@ -483,6 +537,7 @@ def main(
                 cpus_per_actor=cpus_per_actor,
                 commit_every=commit_every,
                 attention=attention,
+                sglang_url=sglang_url,
             )
         except ValidationError as error:
             raise RunRefused(validation_problems(error, "the run")) from error
