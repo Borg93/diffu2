@@ -17,12 +17,38 @@ from gpu_block import block, inputs, per_page, timed
 from sglang.kernels.kda_kernels.residual_gate_add_jit import can_use_residual_gate_add_cuda
 from sglang.multimodal_gen.runtime.models.dits import moss_image as sgl
 
-from diffu_sglang_moss.dit import _by_token, _segments, _traced_joint_block, joint_block
+from diffu_sglang_moss.dit import _segments, joint_block
+
+
+def by_token(modulation, tokens):
+    """The modulation per token ``[B, tokens, 6, dim]``."""
+    image, clean, drawn = modulation.image, modulation.clean, modulation.drawn
+    if drawn >= tokens:
+        return image[:, None].expand(-1, tokens, -1, -1)
+    return torch.cat((image[:, None].expand(-1, drawn, -1, -1), clean[:, None].expand(-1, tokens - drawn, -1, -1)), 1)
+
+
+def norm_rope(norm, x, rope, heads):
+    """``_norm_rope``'s plain path (``_rotate_native`` of ``forward_native``)."""
+    return sgl._rotate_native(norm.forward_native(x.unflatten(-1, (heads, -1))), rope).flatten(2)
+
+
+def plain(layer, x, rope, modulation):
+    """The joint block by SGLang's plain paths alone, the modulation laid out per token."""
+    shift_a, scale_a, gate_a, shift_f, scale_f, gate_f = by_token(modulation, x.shape[1]).unbind(2)
+    dtype = layer.proj["q"].weight.dtype
+    y = (layer.norm1.forward_native(x) * (1 + scale_a) + shift_a).to(dtype)
+    q = norm_rope(layer.q_norm, layer.proj["q"](y), rope, layer.heads)
+    k = norm_rope(layer.k_norm, layer.proj["k"](y), rope, layer.heads)
+    x = x + layer.proj["o"](sgl._attention(q, k, layer.proj["v"](y), None, layer.heads, layer.attention)) * gate_a
+    y = layer.norm2.forward_native(x) * (1 + scale_f) + shift_f
+    hidden, gate = layer.proj["ffn_up_gate"](y.to(dtype)).chunk(2, -1)
+    return x + layer.proj["ffn_down"](sgl._situ_native(hidden, gate)) * gate_f
 
 
 def before(layer, x, rope, modulation):
     """The joint block as of 9d71f8f: the modulation per token in plain torch (no fused modulation kernel)."""
-    shift_a, scale_a, gate_a, shift_f, scale_f, gate_f = _by_token(modulation, x.shape[1]).unbind(2)
+    shift_a, scale_a, gate_a, shift_f, scale_f, gate_f = by_token(modulation, x.shape[1]).unbind(2)
     dtype = layer.proj["q"].weight.dtype
     y = (layer.norm1(x) * (1 + scale_a) + shift_a).to(dtype)
     q = sgl._norm_rope(layer.q_norm, layer.proj["q"](y), rope, layer.heads)
@@ -39,8 +65,7 @@ def main() -> None:
     x, rope, modulation = inputs()
     with torch.no_grad():
         fused = joint_block(layer, x, rope, modulation)  # the first call verifies each gate against eager
-        plain = _traced_joint_block(layer, x, rope, modulation)
-        print("fused == plain (bit for bit):", torch.equal(fused, plain))
+        print("fused == plain (bit for bit):", torch.equal(fused, plain(layer, x, rope, modulation)))
         print("fused == before (bit for bit):", torch.equal(fused, before(layer, x, rope, modulation)))
         for gate in (sgl._NORM_MOD_FUSION, sgl._NORM_ROPE_FUSION, sgl._SITU_FUSION, sgl._RMSNORM_FUSION):
             print(f"  gate {gate.name}: verified={gate.verified} disabled={gate.disabled}")
@@ -50,7 +75,7 @@ def main() -> None:
         for name, run in (
             ("new (fused, by part)", lambda: joint_block(layer, x, rope, modulation)),
             ("before (9d71f8f)", lambda: before(layer, x, rope, modulation)),
-            ("plain", lambda: _traced_joint_block(layer, x, rope, modulation)),
+            ("plain", lambda: plain(layer, x, rope, modulation)),
         ):
             ms, _ = timed(run)
             print(f"{name:24s} {ms:8.2f} ms a block   {per_page(ms):6.1f} s a page")

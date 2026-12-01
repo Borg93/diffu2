@@ -11,15 +11,11 @@ embedders, the text refiner, the time embedding, the modulations, the norms and 
   accumulated in fp32. The conversion is ``diffu_moss.mxfp8``'s, copied here (``quantize``, ``dequantize``,
   ``swizzled``, ``unswizzled``): the plugin's environment has no ``diffu_moss``, and a copy kept identical lets SGLang
   draw on CPU bit for bit what our pipeline draws with ``quantize_linears(transformer, DIT_LINEARS)``.
-- ``fp8_rowwise``: :class:`RowwiseFP8Linear`, E4M3 weights with one fp32 scale an output row (its largest magnitude
-  over 448) and the input quantized the same way a token at every call; the product by ``torch._scaled_mm`` with
-  row-wise scales.
 
-Inputs are quantized by plain torch ops. Under ``torch.compile`` (the server's, or regional compile) Inductor fuses them
-into the region; on a GPU outside a compiled region they run as their own small compiled function (built on the first
-call, dynamic in the token count), since a dozen separate kernels over the activations would cost more than the faster
-GEMM saves. Away from a GPU (on the CPU, in tests) MXFP8's product is emulated in fp32 from the same blocks, as
-``diffu_moss.mxfp8`` does, and the row-wise product is ``torch._scaled_mm``'s CPU kernel.
+Inputs are quantized by plain torch ops. Under ``torch.compile`` Inductor fuses them into the region; on a GPU outside a
+compiled region they run as their own small compiled function (built on the first call, dynamic in the token count),
+since a dozen separate kernels over the activations would cost more than the faster GEMM saves. Away from a GPU (on the
+CPU, in tests) MXFP8's product is emulated in fp32 from the same blocks, as ``diffu_moss.mxfp8`` does.
 """
 
 from __future__ import annotations
@@ -49,8 +45,6 @@ FLOAT32_TOP_EXPONENT = 254  # float32's largest biased exponent of a finite numb
 TILE_ROWS, TILE_BLOCKS = 128, 4  # cuBLAS's tile of block scales
 GEMM_ALIGNMENT = 16  # scaled_mm's inner and output widths are multiples of 16
 BLACKWELL = (10, 0)  # the compute capability from which cuBLAS multiplies MXFP8 blocks
-ADA = (8, 9)  # the compute capability from which torch multiplies FP8 with row-wise scales
-ROW_SCALE_FLOOR = 1e-12  # a row of zeros takes this scale, not 0
 
 
 class DitPrecision(StrEnum):
@@ -58,7 +52,6 @@ class DitPrecision(StrEnum):
 
     BF16 = "bf16"
     MXFP8 = "mxfp8"
-    FP8_ROWWISE = "fp8_rowwise"
 
 
 def dit_precision() -> DitPrecision:
@@ -132,13 +125,6 @@ def mx_rows(rows: Tensor) -> tuple[Tensor, Tensor]:
     return blocks.elements, swizzled(blocks.scales).view(torch.float8_e8m0fnu)
 
 
-def fp8_rows(rows: Tensor) -> tuple[Tensor, Tensor]:
-    """Rows ``[M, K]`` in E4M3 with one fp32 scale a row ``[M, 1]``: the row's largest magnitude over 448."""
-    wide = rows.float()
-    scales = (wide.abs().amax(-1, keepdim=True) / E4M3_MAX).clamp(min=ROW_SCALE_FLOOR)
-    return (wide / scales).clamp(-E4M3_MAX, E4M3_MAX).to(torch.float8_e4m3fn), scales
-
-
 @functools.cache
 def _compiled(quantizer: Callable[[Tensor], tuple[Tensor, Tensor]]) -> Callable[[Tensor], tuple[Tensor, Tensor]]:
     return torch.compile(quantizer, dynamic=True)
@@ -155,11 +141,6 @@ def quantized_input(quantizer: Callable[[Tensor], tuple[Tensor, Tensor]], rows: 
 def fits_mxfp8(in_features: int, out_features: int) -> bool:
     """Whether a linear layer of these widths can compute in MXFP8: whole blocks of inputs, aligned outputs."""
     return in_features % BLOCK == 0 and out_features % GEMM_ALIGNMENT == 0
-
-
-def fits_fp8_rowwise(in_features: int, out_features: int) -> bool:
-    """Whether a linear layer of these widths can compute in row-wise FP8: ``_scaled_mm``'s alignment."""
-    return in_features % GEMM_ALIGNMENT == 0 and out_features % GEMM_ALIGNMENT == 0
 
 
 class QuantizedLinear(nn.Module):
@@ -261,71 +242,8 @@ class MXFP8Linear(QuantizedLinear):
         return f"in_features={self.in_features}, out_features={self.out_features}, out_dtype={self.out_dtype}, mxfp8"
 
 
-class RowwiseFP8Linear(QuantizedLinear):
-    """A joint-block projection in FP8 with row-wise scales: ``elements`` (E4M3 bytes, ``[out_features,
-    in_features]``) and ``scales`` (each output row's fp32 scale ``[1, out_features]``, held as its int32 bits).
-
-    Raises:
-        ValueError: From the constructor, if the widths do not fit (:func:`fits_fp8_rowwise`).
-    """
-
-    elements: Tensor
-    scales: Tensor
-
-    def __init__(
-        self, in_features: int, out_features: int, *, bias: bool, out_dtype: torch.dtype, device: torch.device
-    ) -> None:
-        super().__init__(in_features, out_features, bias=bias, out_dtype=out_dtype)
-        if not fits_fp8_rowwise(in_features, out_features):
-            raise ValueError(
-                f"a row-wise FP8 layer takes multiples of {GEMM_ALIGNMENT} inputs and outputs, "
-                f"not {in_features} and {out_features}"
-            )
-        self.register_buffer("elements", torch.empty(out_features, in_features, dtype=torch.uint8, device=device))
-        self.register_buffer("scales", torch.empty(1, out_features, dtype=torch.int32, device=device))
-
-    @classmethod
-    def from_linear(cls, linear: nn.Linear) -> Self:
-        """``linear`` quantized, kept on its device, its product returned in its weight's dtype."""
-        weight = linear.weight
-        layer = cls(
-            linear.in_features,
-            linear.out_features,
-            bias=linear.bias is not None,
-            out_dtype=weight.dtype,
-            device=weight.device,
-        )
-        with torch.no_grad():
-            elements, scales = fp8_rows(weight.detach().to(_work_device(weight)))
-            layer.elements.copy_(elements.view(torch.uint8))
-            layer.scales.copy_(scales.t().view(torch.int32))
-        return layer
-
-    @override
-    def forward(self, x: Tensor) -> Tensor:
-        rows = self._rows(x)
-        elements, scales = quantized_input(fp8_rows, rows)
-        out = torch._scaled_mm(
-            elements,
-            self.elements.view(torch.float8_e4m3fn).t(),
-            scale_a=scales,
-            scale_b=self.scales.view(torch.float32),
-            out_dtype=self.out_dtype,
-        )
-        return self._shaped(out, x)
-
-    @override
-    def extra_repr(self) -> str:
-        return (
-            f"in_features={self.in_features}, out_features={self.out_features}, out_dtype={self.out_dtype}, fp8_rowwise"
-        )
-
-
-LAYERS: dict[
-    DitPrecision, tuple[type[MXFP8Linear] | type[RowwiseFP8Linear], Callable[[int, int], bool], tuple[int, int]]
-] = {
+LAYERS: dict[DitPrecision, tuple[type[MXFP8Linear], Callable[[int, int], bool], tuple[int, int]]] = {
     DitPrecision.MXFP8: (MXFP8Linear, fits_mxfp8, BLACKWELL),
-    DitPrecision.FP8_ROWWISE: (RowwiseFP8Linear, fits_fp8_rowwise, ADA),
 }
 
 

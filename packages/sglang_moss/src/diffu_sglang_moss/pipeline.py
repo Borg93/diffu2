@@ -48,13 +48,11 @@ NEGATIVE_PROMPT = "nsfw, worst quality, bad anatomy, watermark, jpeg artifact"  
 
 
 def _dit_kwargs(batch: Req) -> dict[str, Any]:
-    """The DiT's keyword arguments of the plugin for ``batch``: its reference latents and their place, if it has any,
-    and ``fused_qkv`` if it asks for it."""
-    kwargs: dict[str, Any] = {"fused_qkv": True} if getattr(batch.sampling_params, "fused_qkv", False) else {}
+    """The DiT's keyword arguments of the plugin for ``batch``: its reference latents and their place, if it has any."""
     latents = batch.extra.get(REFERENCE_LATENTS)
-    if latents:
-        kwargs |= {"reference_latents": latents, "reference_place": batch.extra.get(REFERENCE_PLACE, "over")}
-    return kwargs
+    if not latents:
+        return {}
+    return {"reference_latents": latents, "reference_place": batch.extra.get(REFERENCE_PLACE, "over")}
 
 
 @dataclass
@@ -64,18 +62,15 @@ class DiffuMOSSImageSamplingParams(MOSSImageSamplingParams):
 
     ``guidance_stop`` is our guider's ``stop`` (:mod:`diffu_sglang_moss.denoising`): the fraction of the steps after
     which only the conditional pass runs and its prediction is taken as it is; 1, every step guided, by default.
-    ``fused_qkv`` computes each joint block's queries, keys and values by one GEMM (:mod:`diffu_sglang_moss.dit`),
-    equal to the three GEMMs' within rounding; off by default.
     """
 
     negative_prompt: str = NEGATIVE_PROMPT
     slg_start: float = 0.0
     guidance_stop: float = 1.0
-    fused_qkv: bool = False
 
     @classmethod
     def image_request_extra_fields(cls) -> frozenset[str]:
-        return super().image_request_extra_fields() | {"guidance_stop", "fused_qkv"}
+        return super().image_request_extra_fields() | {"guidance_stop"}
 
 
 @dataclass

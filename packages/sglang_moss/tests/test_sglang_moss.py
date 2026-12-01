@@ -1,13 +1,10 @@
 """SGLang Diffusion with diffu_sglang_moss draws, on CPU, bit for bit the image our own pipeline draws from the same
 model, prompt and noise, with a sample page (over the page, or above it for a DiT trained so) and without one, at
-both pipelines' default guidance; under Cache-DiT, the same image when no step is skipped and another when steps are;
-and a model whose DiT takes no reference is refused one. The joint block hands SGLang's fused helpers each part of
-the tokens with one modulation row a sample; with our guidance stop SGLang draws what our pipeline draws with it;
-with Q/K/V as one GEMM, the same image within rounding; under regional compile, the joint blocks alone are compiled
-and draw the same image within float noise. The DiT's projection precision (``DIFFU_SGLANG_DIT_PRECISION``): at
-``bf16`` the image is the same bit for bit; in MXFP8 every joint-block projection is swapped and SGLang draws what our
-pipeline draws with its own MXFP8, eager and under regional compile; in row-wise FP8 they are swapped and the image
-stays near the bfloat16 one; ``fused_qkv`` on a quantized DiT and an unknown precision are refused.
+both pipelines' default guidance; and a model whose DiT takes no reference is refused one. The joint block hands
+SGLang's fused helpers each part of the tokens with one modulation row a sample; with our guidance stop SGLang draws
+what our pipeline draws with it. The DiT's projection precision (``DIFFU_SGLANG_DIT_PRECISION``): at ``bf16`` the
+image is the same bit for bit; in MXFP8 every joint-block projection is swapped and SGLang draws what our pipeline
+draws with its own MXFP8; an unknown precision is refused.
 
 SGLang runs in its own environment (packages/sglang_moss/README.md): ``DIFFU_SGLANG_PYTHON`` names its interpreter,
 which runs ``sglang_draw.py`` with this checkout's plugin first on its path. Without it these tests skip.
@@ -77,23 +74,18 @@ def _sglang(
     model: Path,
     sample: Path | None,
     work: Path,
-    cache: dict[str, object] | None = None,
     extra: dict[str, object] | None = None,
-    server_extra: dict[str, object] | None = None,
     env_extra: dict[str, str] | None = None,
 ) -> subprocess.CompletedProcess[str]:
-    """SGLang drawing from ``model`` on CPU, its image saved to ``work / "sglang.npy"``; with ``cache``, under
-    Cache-DiT with those settings (a request's ``cache_dit_params``); ``extra`` more sampling parameters,
-    ``server_extra`` more server arguments; ``env_extra`` set in SGLang's environment, which loads the test extension
-    (``sglang_test_ext``, the plugin and what a test asks of it) when it names its switches (``DIFFU_TEST_*``)."""
+    """SGLang drawing from ``model`` on CPU, its image saved to ``work / "sglang.npy"``; ``extra`` more sampling
+    parameters; ``env_extra`` set in SGLang's environment, which loads the test extension (``sglang_test_ext``, the
+    plugin and what a test asks of it) when it names its switches (``DIFFU_TEST_*``)."""
     params: dict[str, object] = {"prompt": PROMPT, "height": SIZE, "width": SIZE, "num_inference_steps": STEPS}
     params |= {"seed": SEED, "generator_device": "cpu", "uncond_skip_layers": UNCOND_SKIP_LAYERS}
     if sample is not None:
         params["image_path"] = str(sample)
-    if cache is not None:
-        params |= {"enable_cache_dit": True, "cache_dit_params": cache}
     params |= extra or {}
-    server = {"num_gpus": 1, "attention_backend": "torch_sdpa", "disable_autocast": True, **(server_extra or {})}
+    server = {"num_gpus": 1, "attention_backend": "torch_sdpa", "disable_autocast": True}
     request = work / "request.json"
     request.write_text(json.dumps({"model": str(model), "params": params, "server": server}), encoding="utf-8")
     env = {
@@ -136,39 +128,6 @@ def test_sglang_lays_the_sample_above_the_page_for_a_dit_trained_so(
 
     assert drawn.returncode == 0, drawn.stdout[-4000:] + drawn.stderr[-4000:]
     np.testing.assert_array_equal(np.load(tmp_path / "sglang.npy"), ours)
-
-
-NEVER_SKIPS = {"residual_diff_threshold": 0.0, "max_warmup_steps": 0}
-SKIPS_WHEN_IT_MAY = {"residual_diff_threshold": 1e6, "max_warmup_steps": 0, "max_continuous_cached_steps": STEPS}
-
-
-@pytest.mark.parametrize("with_sample", [False, True], ids=["text-only", "sample-page"])
-def test_cache_dit_that_skips_no_step_draws_what_our_pipeline_draws(
-    tiny_moss_reference_above: Path, tmp_path: Path, with_sample: bool
-) -> None:
-    export_hf(tiny_moss_reference_above, tmp_path / "hf")
-    sample = _sample(tmp_path / "sample.png") if with_sample else None
-    ours = _ours(tiny_moss_reference_above, sample)
-
-    drawn = _sglang(tmp_path / "hf", sample, tmp_path, cache=NEVER_SKIPS)
-
-    assert drawn.returncode == 0, drawn.stdout[-4000:] + drawn.stderr[-4000:]
-    assert "Enabling cache-dit" in drawn.stdout + drawn.stderr
-    np.testing.assert_array_equal(np.load(tmp_path / "sglang.npy"), ours)
-
-
-def test_cache_dit_skips_steps_of_a_page_drawn_from_a_sample(tiny_moss_reference_above: Path, tmp_path: Path) -> None:
-    export_hf(tiny_moss_reference_above, tmp_path / "hf")
-    sample = _sample(tmp_path / "sample.png")
-    ours = _ours(tiny_moss_reference_above, sample)
-
-    drawn = _sglang(tmp_path / "hf", sample, tmp_path, cache=SKIPS_WHEN_IT_MAY)
-
-    assert drawn.returncode == 0, drawn.stdout[-4000:] + drawn.stderr[-4000:]
-    cached = np.load(tmp_path / "sglang.npy")
-    assert cached.shape == ours.shape
-    assert np.isfinite(cached).all()
-    assert not np.array_equal(cached, ours)  # steps were skipped: the image is another
 
 
 def test_sglang_refuses_a_sample_to_a_model_whose_dit_takes_none(tiny_moss: Path, tmp_path: Path) -> None:
@@ -216,47 +175,6 @@ def test_the_joint_block_hands_sglangs_fused_helpers_one_modulation_row_a_part(
         assert parts, f"{helper} was never called"
         assert all(shapes[-len(rows) :] == rows for shapes in parts)  # its scale and shift, or its gate: one row
         assert {shapes[0][1] for shapes in parts[1::2]} == {reference_tokens}  # every second part: the sample's
-
-
-def test_qkv_as_one_gemm_draws_what_three_draw_within_rounding(tiny_moss_reference_above: Path, tmp_path: Path) -> None:
-    export_hf(tiny_moss_reference_above, tmp_path / "hf")
-    sample = _sample(tmp_path / "sample.png")
-    ours = _ours(tiny_moss_reference_above, sample)
-    record = tmp_path / "calls.jsonl"
-
-    drawn = _sglang(
-        tmp_path / "hf", sample, tmp_path, extra={"fused_qkv": True}, env_extra={"DIFFU_TEST_RECORD": str(record)}
-    )
-
-    assert drawn.returncode == 0, drawn.stdout[-4000:] + drawn.stderr[-4000:]
-    assert any(call["helper"] == "qkv_weight" and call["result"] == [96, 32] for call in _recorded(record))
-    np.testing.assert_allclose(np.load(tmp_path / "sglang.npy"), ours, atol=2e-2)
-
-
-REGIONAL_COMPILE = {"enable_torch_compile": True, "regional_compile": True}
-
-
-@pytest.mark.parametrize("with_sample", [False, True], ids=["text-only", "sample-page"])
-def test_regional_compile_compiles_the_joint_blocks_alone(
-    tiny_moss_reference_above: Path, tmp_path: Path, with_sample: bool
-) -> None:
-    export_hf(tiny_moss_reference_above, tmp_path / "hf")
-    sample = _sample(tmp_path / "sample.png") if with_sample else None
-    ours = _ours(tiny_moss_reference_above, sample)
-
-    drawn = _sglang(
-        tmp_path / "hf",
-        sample,
-        tmp_path,
-        server_extra=REGIONAL_COMPILE,
-        env_extra={"DIFFU_TEST_ALLOW_COMPILE": "1", "SGLANG_TORCH_COMPILE_MODE": "default"},
-    )
-
-    assert drawn.returncode == 0, drawn.stdout[-4000:] + drawn.stderr[-4000:]
-    layers = json.loads((tmp_path / "hf" / "transformer" / "config.json").read_text(encoding="utf-8"))["num_layers"]
-    assert f"Enabled regional torch.compile for {2 * layers} submodules" in drawn.stdout + drawn.stderr
-    # Inductor reduces in its own order: the page within float noise of the eager one (2.7e-6 measured), not its bits
-    np.testing.assert_allclose(np.load(tmp_path / "sglang.npy"), ours, rtol=0, atol=1e-4)
 
 
 PRECISION = "DIFFU_SGLANG_DIT_PRECISION"
@@ -307,70 +225,10 @@ def test_an_mxfp8_dit_draws_what_our_pipelines_mxfp8_draws(
     np.testing.assert_array_equal(np.load(tmp_path / "sglang.npy"), ours)
 
 
-def test_an_fp8_rowwise_dit_swaps_every_projection_and_draws_near_the_bf16_page(
-    tiny_moss_reference_above: Path, tmp_path: Path
-) -> None:
-    export_hf(tiny_moss_reference_above, tmp_path / "hf")
-    sample = _sample(tmp_path / "sample.png")
-    ours = _ours(tiny_moss_reference_above, sample)
-    mxfp8_error = np.abs(_ours(tiny_moss_reference_above, sample, mxfp8=True) - ours).mean()
-    record = tmp_path / "calls.jsonl"
-
-    drawn = _sglang(
-        tmp_path / "hf", sample, tmp_path, env_extra={PRECISION: "fp8_rowwise", "DIFFU_TEST_RECORD": str(record)}
-    )
-
-    assert drawn.returncode == 0, drawn.stdout[-4000:] + drawn.stderr[-4000:]
-    assert _swapped(record, "RowwiseFP8Linear") == PROJECTIONS * _layers(tmp_path / "hf")
-    page = np.load(tmp_path / "sglang.npy")
-    assert not np.array_equal(page, ours)
-    # Its elements are MXFP8's, E4M3 (3 mantissa bits), its scales coarser (one a row or token, not one a block of
-    # 32): about MXFP8's distance from the bfloat16 page (whose drawing stays legible on the trained model), at most
-    # twice it (measured: 0.0033 against MXFP8's 0.0025, mean absolute in [0, 1])
-    assert np.abs(page - ours).mean() < 2 * mxfp8_error
-
-
-def test_an_mxfp8_dit_under_regional_compile_draws_near_our_pipelines_mxfp8_page(
-    tiny_moss_reference_above: Path, tmp_path: Path
-) -> None:
-    export_hf(tiny_moss_reference_above, tmp_path / "hf")
-    sample = _sample(tmp_path / "sample.png")
-    ours = _ours(tiny_moss_reference_above, sample, mxfp8=True)
-
-    drawn = _sglang(
-        tmp_path / "hf",
-        sample,
-        tmp_path,
-        server_extra=REGIONAL_COMPILE,
-        env_extra={PRECISION: "mxfp8", "DIFFU_TEST_ALLOW_COMPILE": "1", "SGLANG_TORCH_COMPILE_MODE": "default"},
-    )
-
-    assert drawn.returncode == 0, drawn.stdout[-4000:] + drawn.stderr[-4000:]
-    log = drawn.stdout + drawn.stderr
-    layers = _layers(tmp_path / "hf")
-    assert f"DiT projections in mxfp8: {PROJECTIONS * layers} layers swapped" in log
-    assert f"Enabled regional torch.compile for {2 * layers} submodules" in log
-    # the input's quantization is exact bit arithmetic: the compiled page is off by Inductor's float noise and
-    # whatever rounding of an element that noise flips; 2.7e-6 measured, as in bfloat16, so the same bound
-    np.testing.assert_allclose(np.load(tmp_path / "sglang.npy"), ours, rtol=0, atol=1e-4)
-
-
-@pytest.mark.parametrize(
-    ("precision", "extra", "refusal"),
-    [
-        ("mxfp8", {"fused_qkv": True}, "fused_qkv joins the bfloat16 Q, K and V weights"),
-        ("int4", {}, "DIFFU_SGLANG_DIT_PRECISION='int4'"),
-    ],
-    ids=["fused-qkv-on-mxfp8", "unknown-precision"],
-)
-def test_a_quantized_dit_refuses_fused_qkv_and_an_unknown_precision_is_refused(
-    tiny_moss_reference_above: Path, tmp_path: Path, precision: str, extra: dict[str, object], refusal: str
-) -> None:
+def test_an_unknown_precision_is_refused(tiny_moss_reference_above: Path, tmp_path: Path) -> None:
     export_hf(tiny_moss_reference_above, tmp_path / "hf")
 
-    drawn = _sglang(
-        tmp_path / "hf", _sample(tmp_path / "sample.png"), tmp_path, extra=extra, env_extra={PRECISION: precision}
-    )
+    drawn = _sglang(tmp_path / "hf", _sample(tmp_path / "sample.png"), tmp_path, env_extra={PRECISION: "int4"})
 
     assert drawn.returncode != 0
-    assert refusal in drawn.stdout + drawn.stderr
+    assert "DIFFU_SGLANG_DIT_PRECISION='int4'" in drawn.stdout + drawn.stderr
