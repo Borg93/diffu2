@@ -212,20 +212,23 @@ The draw settings are one JSON object, `--draw-settings /data/runs/draw.json`, o
 default holds. For example:
 
 ```json
-{"steps": 28, "guidance_scale": 2.0, "guidance_stop": 0.5, "device": "cuda"}
+{"steps": 28, "guidance_scale": 2.0, "guidance_stop": 1.0, "device": "cuda"}
 ```
 
-These are the demo Space's guided settings. Guidance 2 rather than the default 3: on six held-out pages the ink's
+Guidance 2 rather than the default 3: on six held-out pages the ink's
 colour was 11.0 (Delta E) from the sample's at 3 and 5.2 at 2, the strokes 1.23 and 1.13 times the sample's width, the
-words the same ([MOSS.md](MOSS.md), "Guidance"). Guiding the first half of the steps drew the same page as guiding all
-of them, in about a quarter less time.
+words the same ([MOSS.md](MOSS.md), "Guidance"). Guidance on every step (`guidance_stop` 1) rather than
+the field's default, the first half: on 40 held-out pages read back line by line (1 Dec 2026, section 13), stopping
+after half the steps left 7.5 % of the characters read wrong against 5.5 %, for a quarter less time; stopping after
+three quarters showed no loss.
 
 | Field | Default | Meaning |
 |---|---|---|
 | `steps` | 50 | denoising steps per page: the main speed and quality knob |
 | `guidance_scale` | 2 | how hard guidance pushes toward the caption (`null`: MOSS-Image's own 3, whose ink is too dark against sample pages) |
 | `reference_guidance_scale` | 1 | above 1 also pushes toward the sample page (a third pass a step, so slower; it did not move the hand) |
-| `guidance_stop` | 0.5 | the share of the steps after which guidance stops: one pass a step after it (half: the same page a quarter sooner) |
+| `engine` | `ours` | what draws a page: `ours`, this pipeline in each actor; `sglang`, an SGLang Diffusion server the run is given by `--sglang-url` (section 13), which takes the steps and the guidance scale and no other setting of this table |
+| `guidance_stop` | 0.5 | the share of the steps after which guidance stops: one pass a step after it. Set 1: the default's half is a quarter faster and read back 2 points worse on 40 pages; 0.75 showed no loss (section 13) |
 | `sampling_shift` | MOSS-Image's own, 5 | the timestep shift |
 | `max_line_cer` | 0.25 | a line the judge reads with a higher character error rate is tagged `unclear` in the labels |
 | `lora_scale` | 1 | how strongly a hand's adapter (`--lora`, section 3) applies: 1 as trained, 0 not at all |
@@ -270,6 +273,16 @@ A run in a hand's handwriting (section 3, "A hand's adapter") names Base's model
 diffu-run --jobs /data/runs/pahlman.jsonl --draw-settings /data/runs/draw.json \
   --model /models/moss-base --lora hand=/models/adapters/pahlman --out /outputs/pahlman \
   --htr-model /models/trocr-base-handwritten-hist-swe-2 --htr-revision "" --gpus <total GPUs>
+```
+
+A run drawn by an SGLang Diffusion server, the route to use on Blackwell cards (section 13: the server is started
+first, the draw settings say `"engine": "sglang"`, and the run's actors send it their pages):
+
+```bash
+diffu-run --jobs /data/runs/example.jsonl --draw-settings /data/runs/draw.json \
+  --model /models/moss-<dit-name> --out /outputs/<run-name> --page-megapixels 2 \
+  --htr-model /models/trocr-base-handwritten-hist-swe-2 --htr-revision "" \
+  --gpus 1 --actors-per-gpu <pages the servers draw at once> --sglang-url http://<server or head>:30000
 ```
 
 ## 8. Scaling knobs
@@ -354,10 +367,14 @@ must not write into one `--out` at the same time.
 
 ## 11. Measuring throughput
 
-Throughput on Blackwell has **not been measured yet**: all numbers so far are from a DGX Spark (GB10, unified memory),
-which do not carry over, and from the demo Space's ZeroGPU (half an RTX PRO 6000).
+**Measured on one RTX PRO 6000 Blackwell (27 Nov to 1 Dec 2026, 40 held-out pages at 2 MP, 28 steps, guidance 2,
+each page read back):** an SGLang Diffusion server with SageAttention, guiding every step, draws a page in 60.4-60.7 s
+(59 pages an hour a GPU) with no measurable loss against 72.8 s without SageAttention; our own pipeline compiled draws
+one in 58.2 s guiding the first half of the steps, which reads back 2 points worse, and in about 75 s guiding every
+step. Section 13 has the route and every setting tried. What follows is how throughput was estimated before, and how
+to measure it on a cluster.
 
-### What is known so far (26 Nov 2026)
+### What was known before the measurement (26 Nov 2026)
 
 A normal page (2 MP with its sample: about 14,000 tokens a pass) drawn guided at the defaults (Euler 28 steps,
 guidance over the first half) is 42 passes of the DiT, which take nearly all of its time.
@@ -445,27 +462,34 @@ long `@spaces.GPU` call, as Hugging Face's ZeroGPU AoTI guide does) and runs eve
 build first failed in Inductor's autotuning ("Both events must be completed before calculating elapsed time"): the
 Space's build waits for each CUDA timing event before reading it (`pagedemo/drawing.py`).
 
-### Recommended on Blackwell (what is measured, and what is not yet)
+### On Blackwell: what was measured, and what to run (1 Dec 2026)
 
-For many pages (a Ray cluster, section 7): one actor a GPU drawing whole pages (one page a GPU beats splitting a page
-over GPUs for throughput: NVIDIA's own FLUX.3 figures on 8 B200s are 0.54 against 0.33 images a second, and 2.9
-against 0.9 for the distilled model), the model itself guided (the students' pages smear and misspell words, MOSS_RUNS
-21 Nov), at the defaults: Euler 28 steps, guidance 2 over the first half, 2 MP. Then:
+The table above is the DGX Spark's, two pages and one seed a row. On one RTX PRO 6000 Blackwell (sm_120) the same
+options were drawn on 40 held-out pages at 2 MP and every page read back line by line against a reference that guides
+every step ([CURATION.md](CURATION.md), E75). What the Spark's rows did not show:
 
-1. the joint blocks compiled: `aoti_package` built once per GPU kind and torch version on a node of that kind (bf16,
-   measured 1.5x a pass with a sample on the page), or `compile_blocks` where the workers may compile (1.74x, measured
-   without a sample);
-2. not yet: MXFP8. It lightens the ink and changes letters, likely because `mxfp8.quantize` rounds each block's scale
-   down and clips the largest values by up to 12.5 % (NVIDIA's RCEIL rounds up); an MXFP8 package also fails at run
-   time. Both in [TODO.md](../TODO.md);
-3. not yet measured: the attention kernel (`--attention cudnn` or `flash` on `diffu-run`; attention is roughly 35-45 %
-   of a compiled pass at 10-16k tokens), the step cache with warm-up and a cap on skips in a row, and the guided pair
-   in one batch-2 call. Each is exact or nearly so and listed in TODO.md.
+| Option | On Blackwell, 40 pages (12 where said) |
+|---|---|
+| Guidance over the first half (`guidance_stop: 0.5`) | a quarter faster, and 2 points more characters read wrong (7.5 % against 5.5 %): **not the same page**. Over the first three quarters: no loss measured |
+| Compiled joint blocks (`compile_blocks`) | 73.7 to 58.5 s a page in our pipeline; the same read-back |
+| An AOTInductor package | 58.2 s: no gain over compiling at load |
+| MXFP8 joint blocks | 46.8 s in our pipeline; 0.2-0.8 points worse than bf16 at the same settings, on the edge of what 40 pages show |
+| NVFP4 (torchao) | 41.6 s, the handwriting less legible (4 pages) |
+| UniPC in 16 steps | 33.5 s, 1.7 points worse than Euler's 28, the paper mottled |
+| A first-block step cache (0.06, 0.12, 0.24, with warm-up and a cap on skips) | 24-28 s, 4 points worse |
+| The attention kernel (`--attention`) | cuDNN 1 % faster a page than flash; no exact attention kernel is much faster on sm_120 |
+| Two pages in one call | no gain: the GPU is 99.9 % busy on one page |
 
-Engines: SGLang Diffusion runs MOSS-Image with our plugin (section 13) but has no page pipeline, and its speed on our
-pages is not measured. vLLM (vLLM-Omni) and TensorRT-LLM's VisualGen have no MOSS-Image model; VisualGen's FP8 and
-sparse attention kernels are for B200/B300 (sm_100/103), not the RTX PRO 6000 (sm_120), and change the picture measurably
-on photos (LPIPS 0.07-0.16), which thin handwritten strokes stand less well.
+**What to run:** one page a GPU, the model itself guided on every step, Euler 28 steps, guidance 2, 2 MP, drawn by an
+SGLang Diffusion server with SageAttention and our plugin (section 13): 60.4-60.7 s a page with no measurable loss,
+the same bytes every run. SageAttention is the one change found that is faster and loses nothing; our own pipeline has
+no SageAttention, so at the same quality it takes about 75 s a page.
+
+Not measured: more than one GPU (SGLang's roles on different GPUs, the guided and unguided pass on two GPUs), and any
+other card than the RTX PRO 6000.
+
+Other engines: vLLM (vLLM-Omni) and TensorRT-LLM's VisualGen have no MOSS-Image model with a sample page; VisualGen's
+FP8 and sparse attention kernels are for B200/B300 (sm_100/103), not the RTX PRO 6000 (sm_120).
 
 ### The options
 
@@ -555,165 +579,347 @@ Not testable yet: NVFP4 (no code), an MXFP8 package (fails at run time), the att
 the peak memory (`nvidia-smi`), and the card, driver, CUDA and torch versions, into [MOSS_RUNS.md](MOSS_RUNS.md) and
 the table of section 11.
 
-## 13. The SGLang Diffusion route, and SGLang inside Ray Data
+## 13. Drawing with SGLang Diffusion: the server, Ray Data, and disaggregated serving
 
 In plain words: SGLang Diffusion is another engine that can run MOSS-Image, as a scribe can work at another
 workshop's desk. Out of the box that desk has no stand for the sample page: SGLang's MOSS-Image (sglang 0.5.23,
 sgl-project/sglang#44325) draws from a prompt alone. Our plugin, `diffu_sglang_moss` (`packages/sglang_moss`), is
-that stand. It adds the sample-page input exactly as our own pipeline reads it, so the fine-tuned scribe sees the
-sample page at SGLang's desk too, and takes its paper and ink from it as at ours (not its handwriting: the model
-card's limitation). On CPU with a tiny model, SGLang with the plugin draws the same pixels, bit for
-bit, as our pipeline from the same prompt, sample and noise, with a sample page and without one
-(`packages/sglang_moss/tests`).
+that stand: it adds the sample-page input exactly as our own pipeline reads it. Since 1 Dec 2026 `diffu-run` can
+have an SGLang server draw its pages, so a run through SGLang is a whole labelled run: planned, drawn, read back and
+written to the page table as in sections 5 to 10.
 
-What SGLang does **not** do is the rest of the page pipeline (sections 1 and 5): it does not plan pages, does not
-compile a crop plan's caption into MOSS's Layout prompt, does not put the sample on the 16-px grid, does not repair
-lines, and does not read lines back or write ALTO/PAGE. A request to SGLang carries a finished prompt and a sample page
-already on the grid (both sides multiples of 16 px; an off-grid sample is refused, never resized). Use this route
-when you want SGLang's serving and scheduling for the drawing itself; use `diffu-run` (sections 5 to 11) for whole
-labelled pages.
+**This is the route to use on Blackwell cards.** Measured on one RTX PRO 6000 Blackwell (sm_120) on 40 held-out pages
+at 2 MP, each page read back line by line (27 Nov to 1 Dec 2026; every number in [CURATION.md](CURATION.md), E75):
+
+| | Seconds a page | Lines read back wrong (CER) |
+|---|---|---|
+| The reference: SGLang, plain attention, guidance on every step | 72.8 | 5.54 % |
+| **The setting to use: SGLang, SageAttention, guidance on every step** | **60.4-60.7** | **5.52-5.63 % (three draws; no measurable loss)** |
+| Our own pipeline as run until now (compiled, guidance over the first half) | 58.2 | 7.51 % (2 points worse) |
+
+The setting to use draws the same bytes every time it is run, through every path below.
+
+**How a run is laid out.** Two kinds of process, in two Python environments:
+
+```
+run file ──> diffu-run (Ray Data)                         SGLang Diffusion (its own environment)
+             plans each page on CPU workers
+             each actor sends a page ───── HTTP ────────> draws the page on a GPU
+             (prompt, sized sample, size, seed)           one server a GPU, or disaggregated:
+             judges and labels the page <── PNG ───────   1 encoder : N denoisers : 1 decoder
+             writes pages.lance                           behind one head
+```
+
+- **SGLang holds the model and the GPUs.** It runs in its own environment (Python 3.12; it pins other versions of
+  diffusers and transformers than the workspace).
+- **`diffu-run` holds everything else:** the page planning, the prompt, the sample's sizing, the read-back and the
+  labels. Its actors need no GPU for drawing, only for the small model that reads the lines back.
+- **Disaggregated** means SGLang's three stages run as separate processes that scale on their own: the encoder reads
+  the prompt and the sample (about 1 % of a page's time), the denoiser runs the DiT's 28 steps (about 98 %), the
+  decoder turns the result into the image (about 1 %). So a deployment has one encoder, as many denoisers as it has
+  GPUs for them, and one decoder. `diffu-run` talks to the head as to one server.
+
+**What is verified, and what is not** (1 Dec 2026, all on one GPU):
+
+| | State |
+|---|---|
+| One server over HTTP: the page SGLang draws in-process, at the same speed | verified on 40 pages |
+| `diffu-run` with the SGLang engine: 40 pages, none failed; three pages byte for byte the pages sent by hand | verified |
+| Disaggregated, one of each role on one GPU: the one-process server's pages byte for byte, no time lost | verified on 3 pages |
+| Disaggregated with two denoisers behind one head | **see "Several denoisers" below** |
+| Roles on different GPUs or machines | **not verified** (one free GPU here) |
+| The guided and unguided pass of a step on two GPUs at once | not verified |
+| Inside diffu-batch | not built: see the end of this section |
 
 ### What the plugin changes
 
-Three pieces, loaded into SGLang by `SGLANG_EXTERNAL_MODEL_PACKAGE=diffu_sglang_moss` (SGLang imports the package in
-every process it starts; nothing of SGLang is patched or copied):
+Loaded into SGLang by `SGLANG_EXTERNAL_MODEL_PACKAGE=diffu_sglang_moss` (SGLang imports the package in every process
+it starts; nothing of SGLang is patched or copied):
 
-- **The sample page is a request field.** It is SGLang's usual image input: `image_path` (a path, a URL, or several
-  paths) offline, the `image` upload of `POST /v1/images/edits` online. A request with one runs as SGLang's TI2I task,
-  one without as T2I.
+- **The sample page is a request field:** SGLang's usual image input, the `image` upload of `POST /v1/images/edits`
+  online, `image_path` offline. A request with one runs as SGLang's TI2I task, one without as T2I.
 - **A stage encodes it** after the text encoder: the VAE's latent mode, patched 2x2 and normalised by the VAE's
   batch-norm statistics, as `diffu_moss.latents` does. A model whose `transformer/export.json` does not say
-  `takes_reference` is refused a sample ("this MOSS-Image model takes no reference image").
-- **The DiT reads it** (`DiffuMOSSImageTransformer`, which SGLang loads in place of its own): the sample's tokens
-  follow the prompt's, on the rotary reference axis at 1, modulated as at timestep 0, in both passes of guidance.
-  Without a sample it runs SGLang's own forward.
+  `takes_reference` is refused a sample. In a disaggregated server this stage runs in the encoder role, which the
+  plugin therefore gives the VAE too.
+- **The DiT reads it** (`DiffuMOSSImageTransformer`, loaded in place of SGLang's): the sample's tokens follow the
+  prompt's, laid over the page or above it as the DiT was trained (`reference_place` in its `config.json`), in both
+  passes of guidance.
+- **Its sampling defaults are ours:** the official demo's negative prompt, the unconditional pass skipping block 22
+  from the first step, guidance on every step.
+- **Optional:** the DiT's projections in MXFP8 (`DIFFU_SGLANG_DIT_PRECISION=mxfp8` in the server's or the denoiser's
+  environment): about 0.3-0.4 points of read-back, on the edge of what 40 pages can show, for a quarter less time
+  (46.5 s a page with the blocks compiled, which the plugin no longer does; expect about 7 % more without).
 
-Its sampling defaults are ours: the official demo's negative prompt (SGLang's default is empty) and the unconditional
-pass skipping block 22 from the first step (SGLang's default starts at 1% of the steps). Not supported with a sample:
-sequence parallelism (refused), and SGLang's MOSS-Image paths that its integration itself has not validated
-(quantization, LoRA, torch.compile, Cache-DiT). CFG parallelism hands the sample to both branches, untested.
+On CPU with a tiny model, SGLang with the plugin draws the same pixels, bit for bit, as our pipeline from the same
+prompt, sample and noise (`packages/sglang_moss/tests`).
 
-### Setting it up
+### Setting up the SGLang environment
 
-SGLang runs in its own environment, not the workspace's (it pins diffusers 0.37 and transformers 5.19):
+Once per machine or image. It needs the CUDA 13.0 toolkit with `nvcc` to build SageAttention (the build runs on the
+CPU), a driver that shows CUDA 13.0 or later in `nvidia-smi`, and `uv`.
 
 ```bash
-uv venv --python 3.12 <sglang-env>
-printf 'kernels ; sys_platform == "never"\n' > <sglang-env>/overrides.txt   # leave out Hub kernel downloads
-uv pip install --python <sglang-env>/bin/python "sglang[diffusion]==0.5.23" "torch==2.14.1" torchvision \
+ENV=<sglang-env>                                   # a new folder for the environment
+export CUDA_HOME=/usr/local/cuda-13.0 PATH=/usr/local/cuda-13.0/bin:$PATH
+
+# 1. SGLang and torch
+uv venv --python 3.12 $ENV
+printf 'kernels ; sys_platform == "never"\n' > $ENV/overrides.txt     # leave out Hub kernel downloads
+uv pip install --python $ENV/bin/python "sglang[diffusion]==0.5.23" "torch==2.14.1" torchvision \
     --extra-index-url https://download.pytorch.org/whl/cu130 --index-strategy unsafe-best-match \
-    --overrides <sglang-env>/overrides.txt
-uv pip install --python <sglang-env>/bin/python --no-deps -e packages/sglang_moss
+    --overrides $ENV/overrides.txt
+
+# 2. our plugin
+uv pip install --python $ENV/bin/python --no-deps -e packages/sglang_moss
+
+# 3. SageAttention 2, built for the card (12.0 is the RTX PRO 6000 Blackwell's architecture, sm_120)
+git clone https://github.com/thu-ml/SageAttention <src>/SageAttention        # measured at commit d970424
+sed -i 's/-std=c++17/-std=c++20/g' <src>/SageAttention/setup.py              # torch 2.14's headers need C++20
+uv pip install --python $ENV/bin/python ninja setuptools wheel
+TORCH_CUDA_ARCH_LIST="12.0" MAX_JOBS=16 CUDA_VISIBLE_DEVICES= \
+    uv pip install --python $ENV/bin/python --no-build-isolation <src>/SageAttention
+
+# 4. only for a disaggregated server: the engine that passes tensors between the roles
+uv pip install --python $ENV/bin/python mooncake-transfer-engine-cuda13==0.3.14
+
+# 5. check, from a folder that is not the SageAttention checkout
+cd /tmp && CUDA_VISIBLE_DEVICES= $ENV/bin/python -c "import torch, sageattention, diffu_sglang_moss; from mooncake.engine import TransferEngine; print('ok')"
 ```
 
-`kernels` is a dependency of sglang that downloads compute kernels from the Hub at run time; SGLang imports it only
-for an FA3 path, Cosmos 3 and a vision helper, none of which MOSS-Image uses, so the override leaves it out. Nothing
-here needs `trust_remote_code`: the model folder below names every component by its library class, so the Hub's
-`pipeline_moss_image.py` is never fetched or run. Set `HF_HUB_OFFLINE=1` and SGLang reads the folder alone.
+- `packages/sglang_moss/requirements-sglang-0.5.23-cu130.txt` is the exact set of packages the measurements ran on
+  (step 1 as a pinned list: `uv pip install -r` it with the same index options).
+- The plain `mooncake-transfer-engine` wheel is built for CUDA 12 and fails to import with `libcudart.so.12: cannot
+  open shared object file`: install the `-cuda13` one.
+- `kernels` is a dependency of sglang that downloads compute kernels from the Hub at run time; MOSS-Image uses none of
+  them, so the override leaves it out. Nothing here needs `trust_remote_code`. Set `HF_HUB_OFFLINE=1` and SGLang reads
+  the model folder alone.
+- On another kind of card, give step 3 that card's architecture. Only sm_120 is measured.
 
-### The model folder
+### The two model folders
 
-SGLang loads a model in the Hub's layout (`model_index.json` and one folder per component). Write one from a MOSS
-model directory or straight from a checkpoint:
+The same weights, written twice (as links unless `--copy`, so nothing is stored twice on one disk):
 
 ```bash
-diffu-moss-export-hf /models/moss-<dit-name> --out /models/hf-<dit-name> --copy
-diffu-moss-export-hf <run>/checkpoints/step_000750 --base /models/MOSS-Image-Base --out /models/hf-<dit-name> --copy
+diffu-moss-init --base /models/MOSS-Image-Base --transformer /models/dit/<dit-name> --out /models/moss-<dit-name>
+diffu-moss-export-hf /models/moss-<dit-name> --out /models/hf-<dit-name>
 ```
 
-The Base snapshot must hold `scheduler/` besides `text_encoder/`, `tokenizer/` and `vae/` (stage it with
-`hf download OpenMOSS-Team/MOSS-Image-Base scheduler/scheduler_config.json --revision 85975793...`). The DiT's
-`config.json` is rewritten to name `MOSSImageTransformer`, the rotary frequencies `rope.bands` the official
-checkpoint stores are added in a 64-byte shard of their own, and `export.json` is kept beside the weights. Without
-`--copy` the components and weights are symbolic links to where they are (on one disk, 27 GB not written twice);
-with it the folder is whole, to move to object storage or another volume.
+- `/models/moss-<dit-name>` is the model directory of section 3. `diffu-run` reads its index: whether the model takes
+  a sample, and how the sample is sized.
+- `/models/hf-<dit-name>` is the Hub's layout (`model_index.json` and one folder per component), which SGLang loads.
+  The Base snapshot must hold `scheduler/` besides `text_encoder/`, `tokenizer/` and `vae/` (stage it with
+  `hf download OpenMOSS-Team/MOSS-Image-Base scheduler/scheduler_config.json --revision 85975793...`). The DiT's
+  `config.json` is rewritten to name `MOSSImageTransformer`, and `export.json` is kept beside the weights. With
+  `--copy` the folder is whole, to move to object storage or another volume.
 
-### Drawing offline, and serving
+### One server on one GPU
+
+The simplest layout, and the one to try first: one `sglang serve` a GPU.
+
+```bash
+CUDA_VISIBLE_DEVICES=<gpu> HF_HUB_OFFLINE=1 SGLANG_EXTERNAL_MODEL_PACKAGE=diffu_sglang_moss \
+CUDA_HOME=/usr/local/cuda-13.0 PATH=/usr/local/cuda-13.0/bin:<sglang-env>/bin:$PATH \
+<sglang-env>/bin/sglang serve --model-type diffusion --model-path /models/hf-<dit-name> \
+    --disable-autocast true \
+    --attention-backend sage_attn --component-attention-backends text_encoder=torch_sdpa \
+    --warmup-mode off --num-gpus 1 --host 127.0.0.1 --port 30000 --output-path ""
+
+curl -s http://127.0.0.1:30000/health        # answers 200 once the model is loaded, in about a minute
+```
+
+| Flag | Why |
+|---|---|
+| `--disable-autocast true` | the plugin requires it: autocast would change the sample's precision |
+| `--attention-backend sage_attn` | SageAttention in the DiT: the 17 % (72.8 to 60.6 s a page), no measurable loss |
+| `--component-attention-backends text_encoder=torch_sdpa` | the text encoder has no SageAttention kernel |
+| `--warmup-mode off` | no synthetic first request; the first real page is as fast as the rest |
+| `--output-path ""` | the server keeps no copy of the pages it draws |
+| `CUDA_VISIBLE_DEVICES` | the server sees that GPU alone, as its GPU 0 |
+
+It takes about 38 GB of the GPU's memory at 2 MP. Leave `--enable-torch-compile` off (below). `--host 0.0.0.0` lets
+other machines reach it.
+
+### Whole labelled pages through Ray Data: `diffu-run`
+
+With the server up, a run is section 7's, with one field in the draw settings and one option:
+
+```json
+{"engine": "sglang", "steps": 28, "guidance_scale": 2.0, "guidance_stop": 1.0}
+```
+
+```bash
+diffu-run --jobs /data/runs/example.jsonl --draw-settings /data/runs/draw.json \
+  --model /models/moss-<dit-name> --out /outputs/<run-name> --page-megapixels 2 \
+  --htr-model /models/trocr-base-handwritten-hist-swe-2 --htr-revision "" \
+  --gpus 1 --actors-per-gpu 1 --sglang-url http://127.0.0.1:30000
+```
+
+- **What an actor does.** It builds what our pipeline's first steps would feed the model
+  (`diffu_page.draw.request.page_request`: MOSS's Layout prompt, the sample sized as the model was trained to read it,
+  the page's size) and sends it with the page's own noise seed to `POST /v1/images/edits`; it then reads the page back
+  line by line and labels it, as a run always does. A page drawn this way is the page the server draws for the same
+  request sent by hand, byte for byte.
+- **What the draw settings may hold.** The server's request carries the steps and the guidance scale and nothing
+  else of how a page is drawn, so with `"engine": "sglang"` these are refused, each by name: `compile_blocks`,
+  `precision`, `text_encoder_precision`, `aoti_package`, `sampler`, `cache`, `sampling_shift`,
+  `reference_guidance_scale`, `fuse_loras`, `repair_passes`, and a `guidance_stop` other than 1 (the server guides
+  every step; the default is still 0.5, so write `"guidance_stop": 1.0`). `--lora` is refused too: the server draws
+  with the model it serves.
+- **Before anything loads** the run checks that the server answers `/health`, and refuses to start if it does not. A
+  page the server fails is a failed row with the server's error; a rerun into the same `--out` draws it again
+  (section 10).
+- **`--gpus` and `--actors-per-gpu` count the actors, which are now clients.** Each sends one page at a time, so have
+  as many actors as the servers can draw pages at once: one for one server, N for a disaggregated head with N
+  denoisers (`--gpus 1 --actors-per-gpu N`: the actors then share one GPU for the read-back alone, about 2 GB each).
+  More actors than that only queue at the server.
+- **One table, one engine.** The two engines draw nearly the same page, not the same pixels, so a run into an `--out`
+  drawn by the other engine is refused, as for any other change of the draw settings.
+- **On a development machine, not in the image:** started as `uv run diffu-run` from this repository's folder, Ray
+  packages the working directory for its workers and can walk a linked data folder without end. Start it with
+  `RAY_ENABLE_UV_RUN_RUNTIME_ENV=0`.
+
+Measured (1 Dec): 40 pages against one server, none failed, 60.7 s a page on the actor (median; drawn, read back and
+labelled), 41 minutes in all with the model already loaded.
+
+### Disaggregated: one encoder, several denoisers, one decoder
+
+Each role is its own `sglang serve` process; a head takes the HTTP requests and hands each page to a free denoiser.
+Tensors pass between the roles through Mooncake (step 4 above), here over TCP. Start the roles one by one, each once
+the one before prints its ready line, then the head, as SGLang's own test does
+(`multimodal_gen/test/single_test_file/test_disagg_server.py`).
+
+```bash
+export HF_HUB_OFFLINE=1 SGLANG_EXTERNAL_MODEL_PACKAGE=diffu_sglang_moss      # every process, the head too
+export MC_FORCE_TCP=1 MOONCAKE_PROTOCOL=tcp                                  # Mooncake over TCP, not RDMA
+export CUDA_HOME=/usr/local/cuda-13.0 PATH=/usr/local/cuda-13.0/bin:<sglang-env>/bin:$PATH
+COMMON="--model-type diffusion --model-path /models/hf-<dit-name> --disable-autocast true \
+  --attention-backend sage_attn --component-attention-backends text_encoder=torch_sdpa --warmup-mode off"
+HEAD=tcp://<head-host>:31000
+
+# one encoder (the text encoder, and the VAE for the sample page): wait for "Role ENCODER ready"
+CUDA_VISIBLE_DEVICES=<gpu A> sglang serve $COMMON --disagg-role encoder --disagg-server-addr $HEAD \
+    --scheduler-port 31110 --master-port 31510 --num-gpus 1 --base-gpu-id 0 &
+
+# a denoiser a GPU (the DiT): wait for "Role DENOISER ready" from each
+CUDA_VISIBLE_DEVICES=<gpu B> sglang serve $COMMON --disagg-role denoiser --disagg-server-addr $HEAD \
+    --scheduler-port 31120 --master-port 31520 --num-gpus 1 --base-gpu-id 0 &
+CUDA_VISIBLE_DEVICES=<gpu C> sglang serve $COMMON --disagg-role denoiser --disagg-server-addr $HEAD \
+    --scheduler-port 31121 --master-port 31521 --num-gpus 1 --base-gpu-id 0 &
+
+# one decoder (the VAE): wait for "Role DECODER ready"
+CUDA_VISIBLE_DEVICES=<gpu A> sglang serve $COMMON --disagg-role decoder --disagg-server-addr $HEAD \
+    --scheduler-port 31130 --master-port 31530 --num-gpus 1 --base-gpu-id 0 &
+
+# the head: no GPU; it answers once every role has joined
+sglang serve $COMMON --disagg-role server --scheduler-port 31000 --host 0.0.0.0 --port 30000 --output-path "" \
+    --encoder-urls "tcp://<host A>:31110" \
+    --denoiser-urls "tcp://<host B>:31120;tcp://<host C>:31121" \
+    --decoder-urls "tcp://<host A>:31130" --disagg-timeout 1200 &
+curl -s http://<head-host>:30000/v1/models                                   # answers once it is up
+```
+
+- **Several instances of a role are a semicolon-separated list** in the head's `--encoder-urls`, `--denoiser-urls`
+  and `--decoder-urls`. The head hands a page to a free instance (`--disagg-dispatch-policy round_robin`, the
+  default, or `max_free_slots`).
+- **Ports:** the head binds its `--scheduler-port` and the three after it (31000-31003 here); a role binds its
+  `--scheduler-port` for its work and takes its `--master-port` for itself. Give every process its own.
+- **Which GPU:** `CUDA_VISIBLE_DEVICES` on each process, with `--base-gpu-id 0`. The encoder and the decoder are
+  light (about 17 GB and 2 GB) and share a GPU; a denoiser takes about 12 GB idle and the rest of the 38 GB while it
+  draws.
+- **`diffu-run` is unchanged:** `--sglang-url http://<head-host>:30000`, and as many actors as there are denoisers
+  (above).
+- **The first page through each denoiser is slower** only if compile is on; with the setting above it is not.
+
+Measured (1 Dec), one of each role, all four processes on one GPU: with plain attention the pages are the one-process
+server's byte for byte (3 pages), at 73.4-74.3 s a page against 72.8-74.0 s, so the split itself costs nothing; the
+sample, its placement and the seed survive the hand-over between roles.
+
+#### Several denoisers
+
+Not verified yet. Two denoisers behind one head, driven by `diffu-run` with two actors, is the next test on the
+queue, and this paragraph is replaced by its result. Until then, treat more than one denoiser as untested.
+
+### What was measured, and what not to switch on
+
+All on set40 (40 pages, 2 MP, 28 steps, guidance 2), each page from its own noise seed, the read-back paired page by
+page with the reference; 40 pages cannot show a loss under about 0.3 points.
+
+| Setting | Seconds a page | Read-back against the reference | |
+|---|---|---|---|
+| SageAttention, every step guided | 60.4-60.7 | +0.05 points (three draws; -0.17 to +0.26) | **use** |
+| Guidance stopped at 0.75 (plain attention) | 63.5 | +0.10 | no measurable loss; no way to ask the server for it over HTTP |
+| SageAttention and guidance stopped at 0.75 | 53.7 | +0.34 | on the edge: worse on 21 pages, better on 10 |
+| MXFP8 and SageAttention, every step guided | 46.5 | +0.39 | on the edge: worse on 24, better on 6 |
+| MXFP8, SageAttention, guidance stopped at 0.75 | 41.2 | +0.53 | a small real loss |
+| Guidance stopped at 0.5, any engine or precision | 36.5-58.2 | +1.8 to +2.6 | a clear loss: our pipeline's default until now |
+
+The rows below the first were drawn in-process with the DiT's blocks compiled, which the plugin no longer does (below):
+without it SageAttention's row is unchanged and MXFP8's are about 7 % slower. On 12 pages: Cache-DiT (27-29 s, wrong letters), SGLang's FP8 attention `fp8_fa_sm120` (64.5 s, +0.9 points), 24 or
+20 steps (a quarter to half a point each), guidance stopped at 0.4 (+6.7 points). No gain: SGLang's quality tiers,
+its attention autotune, cuBLASLt, CUDA graphs, a batch of two pages, FlashAttention 4 on sm_120 (slower).
+
+**`torch.compile` is left off.** With SageAttention it adds nothing (60.7 s a page with it, 60.4 s without), costs
+two minutes on the first page, and a compiled server does not draw the same pixels from one start to the next (35-40
+dB between two runs of one setting). SGLang's MOSS-Image refuses `--enable-torch-compile` as it ships, and the plugin
+no longer carries what compiling needed (it, fused QKV, row-wise FP8 and the Cache-DiT mount were removed on 1 Dec
+2026; the code as it was is commit `53f4348`).
+
+**The server's 8-bit image.** SGLang turns the drawn image into 8 bits by cutting off the fraction where our pipeline
+rounds, so a page from the server is on average half a grey level darker than the same page drawn in-process by
+`DiffGenerator` (47-48 dB between them). It is the same drawing.
+
+### A page by hand, and offline
+
+```bash
+curl -s http://127.0.0.1:30000/v1/images/edits -F prompt="<the page's prompt>" -F image=@<sample>.png \
+    -F size=1104x1808 -F seed=7 -F generator_device=cpu -F num_inference_steps=28 -F guidance_scale=2.0 \
+    -F response_format=b64_json -F output_format=png
+```
+
+The prompt is MOSS's Layout prompt and the sample is already sized on the 16-px grid (an off-grid sample is refused,
+never resized): `diffu-run` makes both; by hand they come from `page_request`. `generator_device=cpu` draws the noise
+as our pipeline does (the form's default is `cuda`). The endpoint has no field for a guidance stop.
 
 ```python
 from sglang.multimodal_gen import DiffGenerator  # in the SGLang environment, SGLANG_EXTERNAL_MODEL_PACKAGE set
 
-generator = DiffGenerator.from_pretrained(model_path="/models/hf-<dit-name>", num_gpus=1)
-result = generator.generate(
-    sampling_params_kwargs={
-        "prompt": "<the page's prompt>",
-        "image_path": "<sample page on the 16-px grid>.png",
-        "width": 1024,
-        "height": 1024,
-        "num_inference_steps": 50,
-        "seed": 0,
-        "save_output": False,
-    }
+generator = DiffGenerator.from_pretrained(
+    model_path="/models/hf-<dit-name>", num_gpus=1, disable_autocast=True,
+    attention_backend="sage_attn", component_attention_backends={"text_encoder": "torch_sdpa"},
 )
+result = generator.generate(sampling_params_kwargs={
+    "prompt": "<the page's prompt>", "image_path": "<sample on the 16-px grid>.png", "width": 1104, "height": 1808,
+    "num_inference_steps": 28, "guidance_scale": 2.0, "seed": 7, "generator_device": "cpu", "save_output": False,
+})
 pixels = result.samples  # [3, H, W] in [0, 1]
 generator.shutdown()
 ```
 
-```bash
-SGLANG_EXTERNAL_MODEL_PACKAGE=diffu_sglang_moss HF_HUB_OFFLINE=1 \
-    sglang serve --model-path /models/hf-<dit-name> --port 30000
-curl -s http://localhost:30000/v1/images/edits -F prompt="<the page's prompt>" -F image=@<sample>.png \
-    -F size=1024x1024 -F num_inference_steps=50 -F seed=0
-```
+`DiffGenerator` starts one process's server only; a disaggregated server is `sglang serve`. Ray Data's built-in
+SGLang processor (`ray.data.llm`'s `SGLangEngineProcessorConfig`) drives SGLang's language-model engine with chat
+prompts and cannot draw: the route for pages is `diffu-run` above.
 
-`sglang generate --model-path ... --prompt ... --image-path ...` draws one image from the command line. SGLang's
-MOSS-Image runs its flash-attention backend by default; `--attention-backend torch_sdpa` runs PyTorch's
-`scaled_dot_product_attention`, as our pipeline does, which is how to compare the two.
+### In diffu-batch
 
-### SGLang inside Ray Data
+Not built yet. diffu-batch's pod runs `diffu-moss-init` and then `diffu-run` with a fixed list of arguments
+(`packages/runner/src/diffu_batch_runner/main.py`), on an image built from this repository's inference image, which
+holds no SGLang. What it needs, in order:
 
-Ray Data's built-in SGLang processor (`ray.data.llm`'s `SGLangEngineProcessorConfig`) drives SGLang's language-model
-engine with chat prompts: it is not a route for an image model. For MOSS-Image, the Ray Data stage is a `map_batches`
-callable class that holds SGLang's diffusion engine, one per actor, built once when the actor starts. `DiffGenerator`
-starts SGLang's worker process on the actor's GPU (Ray sets `CUDA_VISIBLE_DEVICES` for the actor, and the worker
-inherits it), so give the plugin's variable to the actors' environment:
-
-```python
-import io
-
-import numpy as np
-import ray
-import torch
-from PIL import Image
-
-
-class SGLangMossDraw:
-    """One SGLang MOSS-Image engine per actor; each row a prompt, a sample page and a seed in, a PNG out."""
-
-    def __init__(self, model: str) -> None:
-        from sglang.multimodal_gen import DiffGenerator
-
-        self.generator = DiffGenerator.from_pretrained(model_path=model, num_gpus=1)
-
-    def __call__(self, batch: dict[str, np.ndarray]) -> dict[str, list]:
-        images = []
-        for prompt, sample, seed, width, height in zip(
-            batch["prompt"], batch["sample"], batch["seed"], batch["width"], batch["height"], strict=True
-        ):
-            result = self.generator.generate(sampling_params_kwargs={
-                "prompt": str(prompt), "image_path": str(sample), "seed": int(seed),
-                "width": int(width), "height": int(height), "num_inference_steps": 50, "save_output": False,
-            })
-            pixels = (torch.as_tensor(result.samples).float().cpu().numpy().transpose(1, 2, 0) * 255).round().astype(np.uint8)
-            buffer = io.BytesIO()
-            Image.fromarray(pixels).save(buffer, format="PNG")
-            images.append(buffer.getvalue())
-        return {"id": list(batch["id"]), "image": images}
-
-
-ray.init(runtime_env={"env_vars": {"SGLANG_EXTERNAL_MODEL_PACKAGE": "diffu_sglang_moss", "HF_HUB_OFFLINE": "1"}})
-pages = ray.data.read_json("<rows>.jsonl")  # id, prompt, sample (a path every node can read), seed, width, height
-drawn = pages.map_batches(
-    SGLangMossDraw, fn_constructor_kwargs={"model": "/models/hf-<dit-name>"},
-    batch_size=4, num_gpus=1, concurrency=<GPUs>,
-)
-drawn.write_parquet("<out>")  # or lance_ray.write_lance, as diffu-run's sink does
-```
-
-The workers' image is the SGLang environment above (with the plugin installed), not diffu-run's: the two pin
-different diffusers and transformers. Each actor draws its rows one `generate` call at a time, so throughput comes
-from the number of actors. The pages it draws carry no labels and no read-back: the
-planning before it and the judging after it stay with `packages/page`.
+1. **This repository at `ff47b6d` or later in the inference image** (the SGLang engine of `diffu-run`), built for the
+   cluster's architecture. The image diffu-batch pins today is an older fork without it.
+2. **The SGLang environment in the image** ("Setting up" above) beside `/opt/venv`: a second Python (3.12), built on
+   a stage that has the CUDA 13.0 toolkit, for the cluster's card.
+3. **The pod's runner:** after `diffu-moss-init`, write the Hub layout (`diffu-moss-export-hf <model dir> --out
+   <work>/hf-model`, links), start `sglang serve` as in "One server on one GPU", wait for `/health`, and add
+   `--sglang-url http://127.0.0.1:30000` to `diffu-run`'s arguments when the model file's `draw:` says
+   `engine: sglang`; stop the server when `diffu-run` ends. One GPU a pod stays as it is: the server and the actor's
+   read-back share it.
+4. **A model file** whose `draw:` is `{engine: sglang, steps: 28, guidance_scale: 2.0, guidance_stop: 1.0}`; its
+   converter passes `draw:` keys through as they are.
+5. **A disaggregated campaign** is a different shape from a pod a GPU: the roles and the head as long-lived services
+   (a Deployment a role, the denoisers scaled), and the campaign's pods as CPU clients with `--sglang-url` at the head.
+   That waits on the two-GPU measurements above.
 
 ### Comparing SGLang with our pipeline on a GPU
 
@@ -723,10 +929,11 @@ one after the other (the two models are never in memory together), with PyTorch'
 two need not be bit for bit: on a GPU SGLang loads its own Qwen3.5 text encoder (on CPU it falls back to
 transformers', which ours runs), and its fused kernels take over some of the DiT's elementwise operations.
 
-Measured on the DGX Spark (GB10), 2 Nov 2026, with `Gabriel/diffu-moss-r6b` (its first version, revision `726b9fe`) on a
-held-out court-record page at 784 x 1280 px, 50 steps, with its sample page: the two pages differ by at most 0.00054 in
-a pixel (on 0-1, about a seventh of one 8-bit level; PSNR 88.7 dB) and look the same; not bit for bit, as expected.
-SGLang drew at 2.76 s a step (eager, bfloat16), its memory peaking at 29 GB.
+Measured on the RTX PRO 6000 Blackwell, 30 Nov 2026, with `Gabriel/diffu-moss-above` on set40's first 12 pages at 2 MP,
+28 steps, guidance over the first half in both: 26-39 dB between the two engines' pages (32 dB on average), the same
+page by eye, and the same read-back (9.1 % against 9.0 %). On the DGX Spark (GB10), 2 Nov 2026, with
+`Gabriel/diffu-moss-r6b` (revision `726b9fe`) on one page at 784 x 1280 px and 50 steps: at most 0.00054 apart in a
+pixel (PSNR 88.7 dB).
 
 **Ray Serve and vLLM-Omni.** Ray Serve LLM's SGLang server serves chat and completion models over an OpenAI-compatible
 API, not image generation; it is the route if a reading model (section 14) is ever served online. vLLM-Omni serves
@@ -792,6 +999,20 @@ otherwise) and flag the pages to drop or redraw; the result goes into the table 
 - **The table is written slowly or has very many files.** Raise `--commit-every`; compact after the run.
 - **The draw setting `compile_blocks`.** It compiles with Triton, which needs a C compiler the image leaves out; it is
   not measured on the cluster yet (section 12).
+- **"the SGLang server at ... cannot be reached" or "is not healthy".** A run with `"engine": "sglang"` checks the
+  server's `/health` before it loads anything: start the server first (section 13) and give its address as the run's
+  pods reach it. A disaggregated head answers once every role has joined.
+- **"the sglang engine cannot draw with guidance_stop ...".** The server guides every step: write
+  `"guidance_stop": 1.0` in `draw.json` (the default is still 0.5), and leave out the speed options of section 12,
+  which the server's request cannot carry.
+- **`diffu-run` prints "Started a local Ray instance" and then nothing, for minutes.** It was started with `uv run`
+  from a repository folder: Ray is packaging the working directory for its workers. Start it with
+  `RAY_ENABLE_UV_RUN_RUNTIME_ENV=0`, or as the image does, outside the repository.
+- **A disaggregated role dies with `libcudart.so.12: cannot open shared object file`.** The plain Mooncake wheel is
+  built for CUDA 12: install `mooncake-transfer-engine-cuda13` in the SGLang environment (section 13).
+- **SageAttention does not build ("C++20" errors), or `import sageattention` fails with "partially initialized
+  module".** Its `setup.py` asks for C++17 and torch 2.14's headers need C++20 (section 13, step 3); and Python was
+  started inside the SageAttention checkout, which shadows the installed package: start it elsewhere.
 - **The dashboard or job API needs a token.** With KubeRay 1.6 or newer you can turn on Ray's token authentication
   (`authOptions`, commented in the manifest); KubeRay then hands the token to every pod and the job submitter.
 
@@ -808,5 +1029,9 @@ otherwise) and flag the pages to drop or redraw; the result goes into the table 
 - [ ] Run file lines are page jobs with unique ids; samples only for a model that takes them.
 - [ ] `rayjob.yaml`: image, claims, node selector and tolerations, worker replicas and GPUs, memory and `/dev/shm`,
       `--gpus` = replicas x GPUs, the run file, `--out` on the outputs volume.
+- [ ] For the SGLang route (section 13): the SGLang environment with the plugin and SageAttention; the Hub-layout
+      folder `/models/hf-<dit-name>` beside the model directory; a server (or a head with its roles) answering
+      `/health`; `draw.json` with `"engine": "sglang"` and `"guidance_stop": 1.0`; `--sglang-url`; as many actors as
+      pages the servers draw at once.
 - [ ] A short run first (section 11): look at a few exported pages beside their real scans before a long run.
 - [ ] After a stop: rerun the same command into the same `--out`.
