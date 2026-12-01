@@ -626,8 +626,8 @@ run file ──> diffu-run (Ray Data)                         SGLang Diffusion (
 | One server over HTTP: the page SGLang draws in-process, at the same speed | verified on 40 pages |
 | `diffu-run` with the SGLang engine: 40 pages, none failed; three pages byte for byte the pages sent by hand | verified |
 | Disaggregated, one of each role on one GPU: the one-process server's pages byte for byte, no time lost | verified on 3 pages |
-| Disaggregated with two denoisers behind one head | **see "Several denoisers" below** |
-| Roles on different GPUs or machines | **not verified** (one free GPU here) |
+| Disaggregated with two denoisers behind one head, through `diffu-run` with two actors | verified on 8 pages: 4 a denoiser, every page byte for byte the one server's |
+| Roles on different GPUs or machines, and the pages an hour of several denoisers | **not verified** (one free GPU here) |
 | The guided and unguided pass of a step on two GPUs at once | not verified |
 | Inside diffu-batch | not built: see the end of this section |
 
@@ -804,8 +804,8 @@ CUDA_VISIBLE_DEVICES=<gpu A> sglang serve $COMMON --disagg-role encoder --disagg
 # a denoiser a GPU (the DiT): wait for "Role DENOISER ready" from each
 CUDA_VISIBLE_DEVICES=<gpu B> sglang serve $COMMON --disagg-role denoiser --disagg-server-addr $HEAD \
     --scheduler-port 31120 --master-port 31520 --num-gpus 1 --base-gpu-id 0 &
-CUDA_VISIBLE_DEVICES=<gpu C> sglang serve $COMMON --disagg-role denoiser --disagg-server-addr $HEAD \
-    --scheduler-port 31121 --master-port 31521 --num-gpus 1 --base-gpu-id 0 &
+CUDA_VISIBLE_DEVICES=<gpu C> sglang serve $COMMON --disagg-role denoiser --disagg-instance-id 1 \
+    --disagg-server-addr $HEAD --scheduler-port 31121 --master-port 31521 --num-gpus 1 --base-gpu-id 0 &
 
 # one decoder (the VAE): wait for "Role DECODER ready"
 CUDA_VISIBLE_DEVICES=<gpu A> sglang serve $COMMON --disagg-role decoder --disagg-server-addr $HEAD \
@@ -837,8 +837,15 @@ sample, its placement and the seed survive the hand-over between roles.
 
 #### Several denoisers
 
-Not verified yet. Two denoisers behind one head, driven by `diffu-run` with two actors, is the next test on the
-queue, and this paragraph is replaced by its result. Until then, treat more than one denoiser as untested.
+Verified on one GPU (1 Dec 2026): one encoder, two denoisers and one decoder behind one head, `diffu-run` with two
+actors (`--gpus 1 --actors-per-gpu 2`), 8 pages. None failed, the head handed each denoiser 4 pages, and every page is
+the one-server run's byte for byte (read back 5.08 % in both).
+
+- **Give each instance of a role its own `--disagg-instance-id`** (0, 1, 2, ... in the order of the head's list; the
+  default is 0 for every process).
+- **A denoiser needs a GPU of its own to add anything.** Two on one GPU share it: 131 s a page on each actor, and the
+  8 pages took 550 s where one server takes about 490 s. With both drawing they hold 81 GB of the card.
+- **Not measured:** denoisers on GPUs of their own, which is where the pages an hour should grow with their number.
 
 ### What was measured, and what not to switch on
 

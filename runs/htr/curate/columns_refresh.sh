@@ -4,7 +4,8 @@
 # read since the last join (train_pages.lance: read_nemotron, read_finish, read_chars, read_disagreement), the loop
 # detector's verdict on them (loop_scan.py, then read_looped, max_repeated_ngram), and the same gathered per scan
 # (scans.lance: pages_read, read_disagreement, read_looped, turned). Each join tags the table's version first and takes
-# the table's lock, so nothing else writes it meanwhile; the state before and after is column_state.py's.
+# the table's lock, so nothing else writes it meanwhile; the state before and after is column_state.py's. Only the
+# reads step takes set names: the others join what stands on disk.
 #   tmux new -d -s columns "bash runs/htr/curate/columns_refresh.sh [SET ...]"     (default: pool_v3 pool_v4)
 # Log: runs/htr/curate/columns_refresh.log
 cd /home/gabriel/Desktop/diffu2 || exit 1
@@ -16,7 +17,7 @@ log "columns refresh for: $SETS; read so far: $(for s in $SETS; do echo -n "$s $
 log "state before"; uv run python $P/column_state.py | tail -n 40
 log "reads" && flock runs/htr/curate/pages.lock nice -n 10 uv run --with rapidfuzz python $P/page_columns_to_lance.py reads $SETS \
   && log "loop scan" && PYTHONPATH=/mnt/scratch/gabriel/src/Nemotron/src nice -n 10 /mnt/scratch/gabriel/envs/parse_rlvr/venv/bin/python $P/loop_scan.py 16 $SETS \
-  && log "loops" && flock runs/htr/curate/pages.lock nice -n 10 uv run --with rapidfuzz python $P/page_columns_to_lance.py loops $SETS \
+  && log "loops" && flock runs/htr/curate/pages.lock nice -n 10 uv run --with rapidfuzz python $P/page_columns_to_lance.py loops \
   && log "per scan" && flock runs/htr/curate/scans.lock nice -n 10 uv run --with rapidfuzz python $P/page_checks_to_lance.py \
   && log "every join done" || log "STOPPED: the step above failed; the tables keep the tag written before it"
 log "state after"; uv run python $P/column_state.py | tail -n 40

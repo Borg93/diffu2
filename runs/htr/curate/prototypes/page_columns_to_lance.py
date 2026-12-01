@@ -172,7 +172,8 @@ def show(pages: list[str], columns: list[str], when: str) -> None:
     frame = table.to_table(columns=["page", "set", *held], filter=f"page IN ({quoted})").to_pandas()
     for column in frame.columns:
         if frame[column].dtype == object or str(frame[column].dtype).startswith("str"):
-            frame[column] = frame[column].str.slice(0, 60)
+            # an object column is text, or booleans beside nulls (read_looped where a page newly read has no verdict)
+            frame[column] = frame[column].map(lambda value: value[:60] if isinstance(value, str) else value)
     print(f"-- {when}:\n{frame.to_string(index=False)}", flush=True)
 
 
