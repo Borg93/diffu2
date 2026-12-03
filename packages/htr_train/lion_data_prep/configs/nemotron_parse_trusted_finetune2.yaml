@@ -1,0 +1,42 @@
+# 3 Dec: CURATION E60's old-label arm again, fairly (backlog GPU item 8). E38's old-label fine-tune
+# (nemotron-parse-trusted-finetune, test CER 6.92 %) started from nemotron-parse-trusted-pretrain/output, the export of
+# checkpoint-2250, which the dev loss kept (best_model_checkpoint in its trainer_state); the self-training arm's second
+# fine-tune (6.63 %) started from its pretraining's LAST checkpoint. This is nemotron_parse_selftrain_finetune2.yaml line
+# for line, but from the old-label pretraining's last checkpoint: checkpoint-4374 (global_step 4374 = max_steps 4374,
+# epoch 1.0, lr 1.8e-10 at its end: the pretraining ran to its end). Chain: runs/htr/after_rl_control.sh.
+name: nemotron-parse-trusted-finetune2
+description: "nemotron-parse-trusted-pretrain (last checkpoint) fine-tuned on all GT training pages as nemotron-parse-all, 1 GPU"
+job:
+  kind: nemotron-parse
+  model: {repo: /home/gabriel/Desktop/diffu2/runs/htr/nemotron-parse-trusted-pretrain/output/checkpoint-4374}
+  freeze_vision_encoder: false
+  freeze_adapter: false
+  coordinate_weight: 10.0
+  activation_checkpointing: true
+  bf16: true
+  learning_rate: 5.0e-5
+  epochs: 2
+  global_batch: 32
+  per_device_batch: 4
+  lr_scheduler: cosine
+  warmup_ratio: 0.05
+  weight_decay: 0.01
+  adam_beta1: 0.9
+  adam_beta2: 0.999
+  max_grad_norm: 1.0
+  seed: 42
+  data_seed: 42
+  dataloader_num_workers: 8
+  eval_strategy: steps
+  eval_steps: 250
+  save_strategy: steps
+  save_steps: 250
+  save_total_limit: 14
+  best_by_eval_loss: true
+  per_device_eval_batch_size: 4
+  logging_steps: 10
+  ddp_find_unused_parameters: false
+data:
+  train: [{path: data/htr/nemotron_parse_pages.train.jsonl}]
+  dev: data/htr/nemotron_parse_pages.dev.jsonl
+resources: {gpus_per_node: 1, need_gb: 60, hours: 60}
