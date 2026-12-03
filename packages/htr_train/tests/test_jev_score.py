@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import typer
 from PIL import Image
 from typer.testing import CliRunner
 
-from diffu_htr_train.jev.score import HEIGHT, Line, alto_lines, line_crop, main, match_score, scan_score
+from diffu_htr_train.jev.score import HEIGHT, Line, alto_lines, line_crop, main, match_score, prepared_ahead, scan_score
 
 ALTO_FILE = """<?xml version="1.0" encoding="UTF-8"?>
 <alto xmlns="http://www.loc.gov/standards/alto/ns-v4#"><Layout><Page WIDTH="400" HEIGHT="300"><PrintSpace>
@@ -72,3 +73,20 @@ def test_the_model_must_be_named_there_is_no_default(tmp_path: Path) -> None:
     assert result.exit_code == 2
     assert "--model" in result.output
     assert not (tmp_path / "out").exists()  # refused before anything was made
+
+
+def test_prepared_ahead_has_the_next_batch_in_work_while_one_is_scored() -> None:
+    begun: list[str] = []
+
+    def prepare(item: str) -> str:
+        begun.append(item)
+        return item.upper()
+
+    with ThreadPoolExecutor(1) as pool:
+        batches = prepared_ahead(pool, prepare, [["a", "b"], ["c"], ["d"]])
+        first = next(batches)
+        pool.submit(lambda: None).result()  # the pool has worked through all it was given so far
+
+        assert first == ["A", "B"]
+        assert begun == ["a", "b", "c"]  # the second batch is prepared while the first is scored; the third is not yet
+        assert list(batches) == [["C"], ["D"]]

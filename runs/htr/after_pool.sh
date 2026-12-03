@@ -3,6 +3,8 @@
 # one after the other, each started only when the one before has ended:
 #   1. RL's control (rl_control.sh, CURATION E72): about 6 hours; beside it, on the CPU (tmux columns), the reader's
 #      columns of pool_v5 joined (curate/columns_refresh.sh pool_v5)
+#   2a. KumoTabular's fine-tune once more, longer (kumo_finetune_gpu.sh, E80: 200 steps at two learning rates, at most
+#      an hour); the scoring below uses the pretrained model whatever it says (a win is acted on by hand)
 #   2. every pool scan with a reading scored again by Kumo with the reader's columns (kumo_score_v2.sh, E68): about
 #      20 minutes, stopped after 90 at the latest
 #   3. the two fine-tunes (after_rl_control.sh, backlog GPU items 8 and 7): E60's old-label arm again from its
@@ -33,4 +35,4 @@ while tmux has-session -t =gpu2 2>/dev/null; do log "a session gpu2 is alive: wa
 log "the pool read ended: $(grep 'pool_v5 read:' runs/htr/pool_rest_read.log | tail -n 1); starting the queue in tmux gpu2"
 # the reader's columns of pool_v5, joined on the CPU while RL's control trains (Kumo's scoring, below, reads them)
 tmux has-session -t =columns 2>/dev/null || tmux new-session -d -s columns "bash runs/htr/curate/columns_refresh.sh pool_v5"
-tmux new-session -d -s gpu2 "NOWAIT=1 RESTART=0 bash runs/htr/rl_control.sh; bash runs/htr/kumo_score_v2.sh; NOWAIT=1 RESTART=0 bash runs/htr/after_rl_control.sh; bash runs/htr/pool_v2_reread.sh"
+tmux new-session -d -s gpu2 "NOWAIT=1 RESTART=0 bash runs/htr/rl_control.sh; LRS='1e-6 3e-6' STEPS=200 EVERY=10 BUDGET=1500 OUT=/mnt/scratch/gabriel/htr/quality/finetune_long bash runs/htr/kumo_finetune_gpu.sh; bash runs/htr/kumo_score_v2.sh; NOWAIT=1 RESTART=0 bash runs/htr/after_rl_control.sh; bash runs/htr/pool_v2_reread.sh"

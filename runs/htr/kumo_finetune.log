@@ -1,0 +1,156 @@
+[2026-12-03 13:46:55] KumoTabular's fine-tune against its in-context use, five folds; card 15 MiB, 0 %
+[2026-12-03 13:47:03] 3651 scans of 83 volumes; target bad (classification); KumoTabular large on cuda; 100 steps at 1e-05, 4 estimators a step, a look every 5
+[2026-12-03 13:47:08] fold 0: step 0 (pretrained): held-back loss 0.1419
+[2026-12-03 13:47:14] fold 0: step 5: training loss 0.1471, held-back loss 0.1652, AP 0.917; 1.2 s a step, 70.0 GiB held at most
+[2026-12-03 13:47:19] fold 0: step 10: training loss 0.1396, held-back loss 0.1740, AP 0.913; 1.2 s a step, 70.0 GiB held at most
+[2026-12-03 13:47:24] fold 0: step 15: training loss 0.1458, held-back loss 0.1818, AP 0.914; 1.1 s a step, 70.0 GiB held at most
+[2026-12-03 13:47:30] fold 0: step 20: training loss 0.1354, held-back loss 0.1813, AP 0.912; 1.1 s a step, 70.0 GiB held at most
+[2026-12-03 13:47:36] fold 0: step 25: training loss 0.1429, held-back loss 0.1876, AP 0.906; 1.1 s a step, 70.0 GiB held at most
+[2026-12-03 13:47:42] fold 0: step 30: training loss 0.1161, held-back loss 0.1911, AP 0.901; 1.1 s a step, 70.0 GiB held at most
+[2026-12-03 13:47:47] fold 0: step 35: training loss 0.1278, held-back loss 0.2063, AP 0.898; 1.1 s a step, 70.0 GiB held at most
+[2026-12-03 13:47:52] fold 0: step 40: training loss 0.1303, held-back loss 0.2385, AP 0.896; 1.1 s a step, 70.0 GiB held at most
+[2026-12-03 13:47:57] fold 0: step 45: training loss 0.1195, held-back loss 0.2663, AP 0.897; 1.1 s a step, 70.0 GiB held at most
+[2026-12-03 13:48:02] fold 0: step 50: training loss 0.1156, held-back loss 0.2764, AP 0.892; 1.1 s a step, 70.0 GiB held at most
+[2026-12-03 13:48:08] fold 0: step 55: training loss 0.1156, held-back loss 0.2768, AP 0.888; 1.1 s a step, 70.0 GiB held at most
+[2026-12-03 13:48:13] fold 0: step 60: training loss 0.0931, held-back loss 0.2685, AP 0.879; 1.1 s a step, 70.0 GiB held at most
+[2026-12-03 13:48:19] fold 0: step 65: training loss 0.0935, held-back loss 0.2333, AP 0.871; 1.1 s a step, 70.0 GiB held at most
+[2026-12-03 13:48:24] fold 0: step 70: training loss 0.0987, held-back loss 0.2240, AP 0.867; 1.1 s a step, 70.0 GiB held at most
+[2026-12-03 13:48:30] fold 0: step 75: training loss 0.0969, held-back loss 0.2890, AP 0.841; 1.1 s a step, 70.0 GiB held at most
+[2026-12-03 13:48:35] fold 0: step 80: training loss 0.0818, held-back loss 0.3851, AP 0.812; 1.1 s a step, 70.0 GiB held at most
+[2026-12-03 13:48:41] stopped by hand in fold 0: with context and query drawn from the same volumes, the training loss fell (0.147 to 0.093 by step 60) while the held-back volumes' loss rose from the first look (0.142 to 0.269): the episodes are drawn by volume from here on
+[2026-12-03 13:49:39] KumoTabular's fine-tune against its in-context use, five folds; card 15 MiB, 0 %
+[2026-12-03 13:49:47] 3651 scans of 83 volumes; target bad (classification); KumoTabular large on cuda; 40 steps at 1e-05, 4 estimators a step, a look every 4; a step's query drawn by volume
+[2026-12-03 13:49:52] fold 0: step 0 (pretrained): held-back loss 0.1419
+[2026-12-03 13:49:58] fold 0: step 4: training loss 0.2243, held-back loss 0.1140, AP 0.926 (best so far); 1.5 s a step, 68.7 GiB held at most
+[2026-12-03 13:50:03] fold 0: step 8: training loss 0.2444, held-back loss 0.1069, AP 0.924 (best so far); 1.4 s a step, 69.9 GiB held at most
+[2026-12-03 13:50:07] fold 0: step 12: training loss 0.2008, held-back loss 0.1086, AP 0.922; 1.3 s a step, 69.9 GiB held at most
+[2026-12-03 13:50:11] fold 0: step 16: training loss 0.2490, held-back loss 0.1077, AP 0.917; 1.2 s a step, 69.9 GiB held at most
+[2026-12-03 13:50:16] fold 0: step 20: training loss 0.1679, held-back loss 0.1042, AP 0.915 (best so far); 1.2 s a step, 69.9 GiB held at most
+[2026-12-03 13:50:20] fold 0: step 24: training loss 0.1627, held-back loss 0.1019, AP 0.913 (best so far); 1.2 s a step, 69.9 GiB held at most
+[2026-12-03 13:50:25] fold 0: step 28: training loss 0.2008, held-back loss 0.1025, AP 0.909; 1.2 s a step, 70.0 GiB held at most
+[2026-12-03 13:50:29] fold 0: step 32: training loss 0.1690, held-back loss 0.1048, AP 0.906; 1.2 s a step, 70.0 GiB held at most
+[2026-12-03 13:50:34] fold 0: step 36: training loss 0.1511, held-back loss 0.1058, AP 0.909; 1.2 s a step, 70.0 GiB held at most
+[2026-12-03 13:50:39] fold 0: step 40: training loss 0.1526, held-back loss 0.1036, AP 0.915; 1.2 s a step, 70.0 GiB held at most
+[2026-12-03 13:50:41] fold 0: 731 held-out scans, 77 bad: AUC 0.969 pretrained, 0.969 fine-tuned (step 24); 53 s
+[2026-12-03 13:50:43] fold 1: step 0 (pretrained): held-back loss 0.0777
+[2026-12-03 13:50:48] fold 1: step 4: training loss 0.1714, held-back loss 0.0765, AP 0.808 (best so far); 1.2 s a step, 70.0 GiB held at most
+[2026-12-03 13:50:53] fold 1: step 8: training loss 0.1474, held-back loss 0.0748, AP 0.816 (best so far); 1.3 s a step, 70.0 GiB held at most
+[2026-12-03 13:50:57] fold 1: step 12: training loss 0.1337, held-back loss 0.0731, AP 0.820 (best so far); 1.2 s a step, 70.0 GiB held at most
+[2026-12-03 13:51:01] fold 1: step 16: training loss 0.1586, held-back loss 0.0726, AP 0.824 (best so far); 1.1 s a step, 70.0 GiB held at most
+[2026-12-03 13:51:06] fold 1: step 20: training loss 0.1637, held-back loss 0.0726, AP 0.827; 1.2 s a step, 70.0 GiB held at most
+[2026-12-03 13:51:10] fold 1: step 24: training loss 0.1507, held-back loss 0.0732, AP 0.821; 1.1 s a step, 70.0 GiB held at most
+[2026-12-03 13:51:15] fold 1: step 28: training loss 0.1564, held-back loss 0.0739, AP 0.823; 1.1 s a step, 70.0 GiB held at most
+[2026-12-03 13:51:20] fold 1: step 32: training loss 0.1180, held-back loss 0.0747, AP 0.821; 1.1 s a step, 70.0 GiB held at most
+[2026-12-03 13:51:24] fold 1: step 36: training loss 0.1382, held-back loss 0.0747, AP 0.816; 1.1 s a step, 70.0 GiB held at most
+[2026-12-03 13:51:29] fold 1: step 40: training loss 0.0922, held-back loss 0.0746, AP 0.811; 1.1 s a step, 70.0 GiB held at most
+[2026-12-03 13:51:30] fold 1: 730 held-out scans, 88 bad: AUC 0.795 pretrained, 0.833 fine-tuned (step 16); 49 s
+[2026-12-03 13:51:33] fold 2: step 0 (pretrained): held-back loss 0.0894
+[2026-12-03 13:51:39] fold 2: step 4: training loss 0.1473, held-back loss 0.0774, AP 0.838 (best so far); 1.5 s a step, 70.0 GiB held at most
+[2026-12-03 13:51:44] fold 2: step 8: training loss 0.3013, held-back loss 0.0770, AP 0.840 (best so far); 1.4 s a step, 70.0 GiB held at most
+[2026-12-03 13:51:48] fold 2: step 12: training loss 0.2540, held-back loss 0.0785, AP 0.837; 1.3 s a step, 70.0 GiB held at most
+[2026-12-03 13:51:53] fold 2: step 16: training loss 0.3008, held-back loss 0.0824, AP 0.838; 1.2 s a step, 70.0 GiB held at most
+[2026-12-03 13:51:57] fold 2: step 20: training loss 0.1585, held-back loss 0.0866, AP 0.836; 1.2 s a step, 70.0 GiB held at most
+[2026-12-03 13:52:00] fold 2: step 24: training loss 0.1507, held-back loss 0.0890, AP 0.834; 1.2 s a step, 70.0 GiB held at most
+[2026-12-03 13:52:05] fold 2: step 28: training loss 0.1686, held-back loss 0.0891, AP 0.833; 1.2 s a step, 70.0 GiB held at most
+[2026-12-03 13:52:10] fold 2: step 32: training loss 0.1626, held-back loss 0.0889, AP 0.831; 1.2 s a step, 70.0 GiB held at most
+[2026-12-03 13:52:15] fold 2: step 36: training loss 0.2449, held-back loss 0.0909, AP 0.829; 1.2 s a step, 70.0 GiB held at most
+[2026-12-03 13:52:20] fold 2: step 40: training loss 0.1446, held-back loss 0.0881, AP 0.834; 1.2 s a step, 70.0 GiB held at most
+[2026-12-03 13:52:21] fold 2: 730 held-out scans, 134 bad: AUC 0.969 pretrained, 0.968 fine-tuned (step 8); 51 s
+[2026-12-03 13:52:23] fold 3: step 0 (pretrained): held-back loss 0.0801
+[2026-12-03 13:52:29] fold 3: step 4: training loss 0.2135, held-back loss 0.0822, AP 0.832; 1.3 s a step, 70.0 GiB held at most
+[2026-12-03 13:52:33] fold 3: step 8: training loss 0.1823, held-back loss 0.0781, AP 0.842 (best so far); 1.2 s a step, 70.0 GiB held at most
+[2026-12-03 13:52:38] fold 3: step 12: training loss 0.1895, held-back loss 0.0751, AP 0.840 (best so far); 1.2 s a step, 70.0 GiB held at most
+[2026-12-03 13:52:42] fold 3: step 16: training loss 0.2388, held-back loss 0.0744, AP 0.838 (best so far); 1.2 s a step, 70.0 GiB held at most
+[2026-12-03 13:52:47] fold 3: step 20: training loss 0.2628, held-back loss 0.0739, AP 0.837 (best so far); 1.2 s a step, 70.0 GiB held at most
+[2026-12-03 13:52:51] fold 3: step 24: training loss 0.0901, held-back loss 0.0736, AP 0.839 (best so far); 1.1 s a step, 70.0 GiB held at most
+[2026-12-03 13:52:56] fold 3: step 28: training loss 0.2036, held-back loss 0.0742, AP 0.839; 1.2 s a step, 70.0 GiB held at most
+[2026-12-03 13:53:00] fold 3: step 32: training loss 0.1562, held-back loss 0.0755, AP 0.844; 1.2 s a step, 70.0 GiB held at most
+[2026-12-03 13:53:05] fold 3: step 36: training loss 0.2213, held-back loss 0.0763, AP 0.843; 1.2 s a step, 70.0 GiB held at most
+[2026-12-03 13:53:10] fold 3: step 40: training loss 0.1811, held-back loss 0.0778, AP 0.844; 1.2 s a step, 70.0 GiB held at most
+[2026-12-03 13:53:11] fold 3: 730 held-out scans, 66 bad: AUC 0.955 pretrained, 0.954 fine-tuned (step 24); 50 s
+[2026-12-03 13:53:14] fold 4: step 0 (pretrained): held-back loss 0.0818
+[2026-12-03 13:53:20] fold 4: step 4: training loss 0.1487, held-back loss 0.0765, AP 0.832 (best so far); 1.4 s a step, 70.0 GiB held at most
+[2026-12-03 13:53:24] fold 4: step 8: training loss 0.2005, held-back loss 0.0763, AP 0.837 (best so far); 1.3 s a step, 70.0 GiB held at most
+[2026-12-03 13:53:28] fold 4: step 12: training loss 0.2338, held-back loss 0.0756, AP 0.842 (best so far); 1.2 s a step, 70.0 GiB held at most
+[2026-12-03 13:53:33] fold 4: step 16: training loss 0.1808, held-back loss 0.0752, AP 0.841 (best so far); 1.2 s a step, 70.0 GiB held at most
+[2026-12-03 13:53:37] fold 4: step 20: training loss 0.1434, held-back loss 0.0740, AP 0.843 (best so far); 1.1 s a step, 70.1 GiB held at most
+[2026-12-03 13:53:41] fold 4: step 24: training loss 0.1993, held-back loss 0.0728, AP 0.842 (best so far); 1.1 s a step, 70.1 GiB held at most
+[2026-12-03 13:53:46] fold 4: step 28: training loss 0.1307, held-back loss 0.0727, AP 0.844 (best so far); 1.1 s a step, 70.1 GiB held at most
+[2026-12-03 13:53:51] fold 4: step 32: training loss 0.1487, held-back loss 0.0729, AP 0.841; 1.1 s a step, 70.1 GiB held at most
+[2026-12-03 13:53:56] fold 4: step 36: training loss 0.1714, held-back loss 0.0737, AP 0.846; 1.2 s a step, 70.1 GiB held at most
+[2026-12-03 13:54:00] fold 4: step 40: training loss 0.1380, held-back loss 0.0742, AP 0.843; 1.2 s a step, 70.1 GiB held at most
+[2026-12-03 13:54:01] fold 4: 730 held-out scans, 109 bad: AUC 0.952 pretrained, 0.954 fine-tuned (step 28); 50 s
+[2026-12-03 13:54:12] AUC: pretrained 0.935, fine-tuned 0.937; gain +0.002 (95 % -0.004 to +0.009, volumes drawn again)
+[2026-12-03 13:54:18] AP: pretrained 0.828, fine-tuned 0.824; gain -0.003 (95 % -0.014 to +0.007, volumes drawn again)
+[2026-12-03 13:54:18] pretrained: the worst-scored 10/20/30 % hold 64%/87%/92% of the bad scans; log loss 0.1729
+[2026-12-03 13:54:18] fine-tuned: the worst-scored 10/20/30 % hold 64%/88%/93% of the bad scans; log loss 0.1710
+[2026-12-03 13:54:18] steps kept in the folds: [24, 16, 8, 24, 28] of 40; scans compared 3651
+[2026-12-03 13:54:19] bad at 1e-5 ended with 0
+[2026-12-03 13:54:27] 3651 scans of 83 volumes; target bad (classification); KumoTabular large on cuda; 40 steps at 1e-06, 4 estimators a step, a look every 4; a step's query drawn by volume
+[2026-12-03 13:54:31] fold 0: step 0 (pretrained): held-back loss 0.1419
+[2026-12-03 13:54:37] fold 0: step 4: training loss 0.2268, held-back loss 0.1370, AP 0.923 (best so far); 1.5 s a step, 68.7 GiB held at most
+[2026-12-03 13:54:41] fold 0: step 8: training loss 0.2528, held-back loss 0.1332, AP 0.923 (best so far); 1.3 s a step, 69.9 GiB held at most
+[2026-12-03 13:54:46] fold 0: step 12: training loss 0.2144, held-back loss 0.1317, AP 0.923 (best so far); 1.3 s a step, 69.9 GiB held at most
+[2026-12-03 13:54:50] fold 0: step 16: training loss 0.2851, held-back loss 0.1298, AP 0.923 (best so far); 1.2 s a step, 69.9 GiB held at most
+[2026-12-03 13:54:54] fold 0: step 20: training loss 0.1747, held-back loss 0.1274, AP 0.924 (best so far); 1.2 s a step, 69.9 GiB held at most
+[2026-12-03 13:54:59] fold 0: step 24: training loss 0.1766, held-back loss 0.1249, AP 0.924 (best so far); 1.2 s a step, 69.9 GiB held at most
+[2026-12-03 13:55:03] fold 0: step 28: training loss 0.2265, held-back loss 0.1224, AP 0.924 (best so far); 1.1 s a step, 70.0 GiB held at most
+[2026-12-03 13:55:07] fold 0: step 32: training loss 0.2007, held-back loss 0.1204, AP 0.924 (best so far); 1.1 s a step, 70.0 GiB held at most
+[2026-12-03 13:55:11] fold 0: step 36: training loss 0.1814, held-back loss 0.1191, AP 0.926 (best so far); 1.1 s a step, 70.0 GiB held at most
+[2026-12-03 13:55:16] fold 0: step 40: training loss 0.1838, held-back loss 0.1178, AP 0.924 (best so far); 1.1 s a step, 70.0 GiB held at most
+[2026-12-03 13:55:17] fold 0: 731 held-out scans, 77 bad: AUC 0.969 pretrained, 0.969 fine-tuned (step 40); 50 s
+[2026-12-03 13:55:20] fold 1: step 0 (pretrained): held-back loss 0.0777
+[2026-12-03 13:55:25] fold 1: step 4: training loss 0.1723, held-back loss 0.0776, AP 0.801 (best so far); 1.2 s a step, 70.0 GiB held at most
+[2026-12-03 13:55:29] fold 1: step 8: training loss 0.1518, held-back loss 0.0775, AP 0.801 (best so far); 1.2 s a step, 70.0 GiB held at most
+[2026-12-03 13:55:34] fold 1: step 12: training loss 0.1437, held-back loss 0.0772, AP 0.803 (best so far); 1.2 s a step, 70.0 GiB held at most
+[2026-12-03 13:55:38] fold 1: step 16: training loss 0.1709, held-back loss 0.0770, AP 0.805 (best so far); 1.2 s a step, 70.0 GiB held at most
+[2026-12-03 13:55:42] fold 1: step 20: training loss 0.1768, held-back loss 0.0768, AP 0.807 (best so far); 1.1 s a step, 70.0 GiB held at most
+[2026-12-03 13:55:46] fold 1: step 24: training loss 0.1642, held-back loss 0.0767, AP 0.806 (best so far); 1.1 s a step, 70.0 GiB held at most
+[2026-12-03 13:55:50] fold 1: step 28: training loss 0.1719, held-back loss 0.0766, AP 0.807 (best so far); 1.1 s a step, 70.0 GiB held at most
+[2026-12-03 13:55:55] fold 1: step 32: training loss 0.1336, held-back loss 0.0765, AP 0.808 (best so far); 1.1 s a step, 70.0 GiB held at most
+[2026-12-03 13:55:59] fold 1: step 36: training loss 0.1566, held-back loss 0.0764, AP 0.810 (best so far); 1.1 s a step, 70.0 GiB held at most
+[2026-12-03 13:56:04] fold 1: step 40: training loss 0.1049, held-back loss 0.0763, AP 0.810 (best so far); 1.1 s a step, 70.0 GiB held at most
+[2026-12-03 13:56:06] fold 1: 730 held-out scans, 88 bad: AUC 0.795 pretrained, 0.815 fine-tuned (step 40); 48 s
+[2026-12-03 13:56:08] fold 2: step 0 (pretrained): held-back loss 0.0894
+[2026-12-03 13:56:14] fold 2: step 4: training loss 0.1638, held-back loss 0.0870, AP 0.827 (best so far); 1.3 s a step, 70.0 GiB held at most
+[2026-12-03 13:56:18] fold 2: step 8: training loss 0.3053, held-back loss 0.0858, AP 0.828 (best so far); 1.3 s a step, 70.0 GiB held at most
+[2026-12-03 13:56:23] fold 2: step 12: training loss 0.2941, held-back loss 0.0852, AP 0.829 (best so far); 1.2 s a step, 70.0 GiB held at most
+[2026-12-03 13:56:27] fold 2: step 16: training loss 0.3332, held-back loss 0.0852, AP 0.831 (best so far); 1.2 s a step, 70.0 GiB held at most
+[2026-12-03 13:56:31] fold 2: step 20: training loss 0.1708, held-back loss 0.0851, AP 0.830 (best so far); 1.2 s a step, 70.0 GiB held at most
+[2026-12-03 13:56:36] fold 2: step 24: training loss 0.1790, held-back loss 0.0848, AP 0.832 (best so far); 1.1 s a step, 70.0 GiB held at most
+[2026-12-03 13:56:40] fold 2: step 28: training loss 0.1973, held-back loss 0.0841, AP 0.833 (best so far); 1.1 s a step, 70.0 GiB held at most
+[2026-12-03 13:56:45] fold 2: step 32: training loss 0.1925, held-back loss 0.0837, AP 0.832 (best so far); 1.1 s a step, 70.0 GiB held at most
+[2026-12-03 13:56:50] fold 2: step 36: training loss 0.2804, held-back loss 0.0836, AP 0.832 (best so far); 1.2 s a step, 70.0 GiB held at most
+[2026-12-03 13:56:55] fold 2: step 40: training loss 0.1671, held-back loss 0.0833, AP 0.833 (best so far); 1.2 s a step, 70.0 GiB held at most
+[2026-12-03 13:56:56] fold 2: 730 held-out scans, 134 bad: AUC 0.969 pretrained, 0.969 fine-tuned (step 40); 50 s
+[2026-12-03 13:56:59] fold 3: step 0 (pretrained): held-back loss 0.0801
+[2026-12-03 13:57:04] fold 3: step 4: training loss 0.2194, held-back loss 0.0802, AP 0.823; 1.4 s a step, 70.0 GiB held at most
+[2026-12-03 13:57:09] fold 3: step 8: training loss 0.1909, held-back loss 0.0797, AP 0.824 (best so far); 1.3 s a step, 70.0 GiB held at most
+[2026-12-03 13:57:13] fold 3: step 12: training loss 0.1973, held-back loss 0.0791, AP 0.825 (best so far); 1.2 s a step, 70.0 GiB held at most
+[2026-12-03 13:57:18] fold 3: step 16: training loss 0.2497, held-back loss 0.0786, AP 0.826 (best so far); 1.2 s a step, 70.0 GiB held at most
+[2026-12-03 13:57:22] fold 3: step 20: training loss 0.2951, held-back loss 0.0782, AP 0.829 (best so far); 1.2 s a step, 70.0 GiB held at most
+[2026-12-03 13:57:27] fold 3: step 24: training loss 0.1128, held-back loss 0.0779, AP 0.830 (best so far); 1.2 s a step, 70.0 GiB held at most
+[2026-12-03 13:57:31] fold 3: step 28: training loss 0.2235, held-back loss 0.0778, AP 0.831 (best so far); 1.2 s a step, 70.0 GiB held at most
+[2026-12-03 13:57:36] fold 3: step 32: training loss 0.1766, held-back loss 0.0775, AP 0.832 (best so far); 1.2 s a step, 70.0 GiB held at most
+[2026-12-03 13:57:42] fold 3: step 36: training loss 0.2418, held-back loss 0.0773, AP 0.832 (best so far); 1.2 s a step, 70.0 GiB held at most
+[2026-12-03 13:57:47] fold 3: step 40: training loss 0.2060, held-back loss 0.0772, AP 0.832 (best so far); 1.2 s a step, 70.0 GiB held at most
+[2026-12-03 13:57:48] fold 3: 730 held-out scans, 66 bad: AUC 0.955 pretrained, 0.955 fine-tuned (step 40); 52 s
+[2026-12-03 13:57:51] fold 4: step 0 (pretrained): held-back loss 0.0818
+[2026-12-03 13:57:56] fold 4: step 4: training loss 0.1530, held-back loss 0.0808, AP 0.831 (best so far); 1.3 s a step, 70.0 GiB held at most
+[2026-12-03 13:58:00] fold 4: step 8: training loss 0.2142, held-back loss 0.0802, AP 0.833 (best so far); 1.2 s a step, 70.0 GiB held at most
+[2026-12-03 13:58:05] fold 4: step 12: training loss 0.2479, held-back loss 0.0796, AP 0.835 (best so far); 1.1 s a step, 70.0 GiB held at most
+[2026-12-03 13:58:09] fold 4: step 16: training loss 0.1984, held-back loss 0.0792, AP 0.835 (best so far); 1.1 s a step, 70.0 GiB held at most
+[2026-12-03 13:58:13] fold 4: step 20: training loss 0.1618, held-back loss 0.0785, AP 0.836 (best so far); 1.1 s a step, 70.1 GiB held at most
+[2026-12-03 13:58:18] fold 4: step 24: training loss 0.2218, held-back loss 0.0780, AP 0.837 (best so far); 1.1 s a step, 70.1 GiB held at most
+[2026-12-03 13:58:23] fold 4: step 28: training loss 0.1503, held-back loss 0.0777, AP 0.837 (best so far); 1.1 s a step, 70.1 GiB held at most
+[2026-12-03 13:58:28] fold 4: step 32: training loss 0.1854, held-back loss 0.0774, AP 0.837 (best so far); 1.2 s a step, 70.1 GiB held at most
+[2026-12-03 13:58:32] fold 4: step 36: training loss 0.2036, held-back loss 0.0772, AP 0.834 (best so far); 1.2 s a step, 70.1 GiB held at most
+[2026-12-03 13:58:37] fold 4: step 40: training loss 0.1684, held-back loss 0.0769, AP 0.836 (best so far); 1.2 s a step, 70.1 GiB held at most
+[2026-12-03 13:58:38] fold 4: 730 held-out scans, 109 bad: AUC 0.952 pretrained, 0.956 fine-tuned (step 40); 50 s
+[2026-12-03 13:58:49] AUC: pretrained 0.935, fine-tuned 0.937; gain +0.002 (95 % -0.001 to +0.006, volumes drawn again)
+[2026-12-03 13:58:55] AP: pretrained 0.828, fine-tuned 0.829; gain +0.001 (95 % -0.003 to +0.006, volumes drawn again)
+[2026-12-03 13:58:55] pretrained: the worst-scored 10/20/30 % hold 64%/87%/92% of the bad scans; log loss 0.1729
+[2026-12-03 13:58:55] fine-tuned: the worst-scored 10/20/30 % hold 64%/88%/92% of the bad scans; log loss 0.1695
+[2026-12-03 13:58:55] steps kept in the folds: [40, 40, 40, 40, 40] of 40; scans compared 3651
+[2026-12-03 13:58:56] bad at 1e-6 ended with 0
+[2026-12-03 13:58:56] finished (Kumo's fine-tune comparison); card 15 MiB

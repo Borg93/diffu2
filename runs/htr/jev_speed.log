@@ -1,0 +1,22 @@
+[2026-12-03 13:21:29] Jev's speed check: pausing the no-label read (11950 pages) and the pool read (pool_v5 245217 pages)
+[2026-12-03 13:22:01] card 15 MiB, 0 %
+[2026-12-03 13:22:31] asis (exit 1): ╰──────────────────────────────────────────────────────────────────────────────╯ RuntimeError: Engine core initialization failed. See root cause above. Failed  core proc(s): {} 
+[2026-12-03 13:23:13] threads8 (exit 1): ╰──────────────────────────────────────────────────────────────────────────────╯ RuntimeError: Engine core initialization failed. See root cause above. Failed  core proc(s): {} 
+[2026-12-03 13:23:54] threads8_big (exit 1): ╰──────────────────────────────────────────────────────────────────────────────╯ RuntimeError: Engine core initialization failed. See root cause above. Failed  core proc(s): {} 
+[2026-12-03 13:24:36] threads8_small (exit 1): ╰──────────────────────────────────────────────────────────────────────────────╯ RuntimeError: Engine core initialization failed. See root cause above. Failed  core proc(s): {} 
+[2026-12-03 13:26:56] the first try loaded the checkpoint folder, whose config vLLM builds without the vision tower: stopped (the pool read left paused), started again with the publishing folder
+[2026-12-03 13:26:56] Jev's speed check: pausing the no-label read (11950 pages) and the pool read (pool_v5 245224 pages)
+[2026-12-03 13:27:28] card 15 MiB, 0 %
+[2026-12-03 13:30:32] asis (exit 0): 8272 lines in 61.7 s = 134 lines a second; card busy 74 % (mean of 122 samples), 30.7 GiB held; engine up in 99 s, warm-up of 285 lines 3 s; settings {'renderer_num_workers': 1, 'gpu_memory_utilization': 0.3}
+[2026-12-03 13:33:44] threads8 (exit 0): 8272 lines in 61.6 s = 134 lines a second; card busy 74 % (mean of 122 samples), 30.7 GiB held; engine up in 109 s, warm-up of 285 lines 3 s; settings {'renderer_num_workers': 8, 'gpu_memory_utilization': 0.3, 'mm_processor_cache_gb': 0.0}
+[2026-12-03 13:37:37] threads8_big (exit 0): 8272 lines in 69.2 s = 120 lines a second; card busy 71 % (mean of 137 samples), 38.5 GiB held; engine up in 139 s, warm-up of 285 lines 4 s; settings {'renderer_num_workers': 8, 'gpu_memory_utilization': 0.3, 'mm_processor_cache_gb': 0.0, 'max_num_batched_tokens': 65536}
+[2026-12-03 13:41:29] threads8_small (exit 0): 8272 lines in 63.6 s = 130 lines a second; card busy 33 % (mean of 126 samples), 30.2 GiB held; engine up in 141 s, warm-up of 285 lines 3 s; settings {'renderer_num_workers': 8, 'gpu_memory_utilization': 0.3, 'mm_processor_cache_gb': 0.0, 'mm_processor_kwargs': {'min_pixels': 4096}}
+[2026-12-03 13:46:30] procs4: 0 of 4 engines ready; card 15 MiB, 0 %
+[2026-12-03 13:46:30] procs4_0: 
+[2026-12-03 13:46:30] procs4_1: 
+[2026-12-03 13:46:30] procs4_2: 
+[2026-12-03 13:46:30] procs4_3: 
+[2026-12-03 13:46:30] procs4 together: 
+[2026-12-03 13:46:30] scores compared: threads8 against asis, 8272 lines: largest difference 0.0222, median 0.00000, 99th percentile 0.0008; lines that change side at 0.5: 0 (0.00%); low lines 6.8% against 6.8%; a scan's share of low lines differs by 0.000 on average, 0.000 at most (166 scans)|threads8_big against asis, 8272 lines: largest difference 0.0210, median 0.00014, 99th percentile 0.0055; lines that change side at 0.5: 4 (0.05%); low lines 6.9% against 6.8%; a scan's share of low lines differs by 0.000 on average, 0.020 at most (166 scans)|threads8_small against asis, 8272 lines: largest difference 0.8866, median 0.01096, 99th percentile 0.4486; lines that change side at 0.5: 243 (2.94%); low lines 7.3% against 6.8%; a scan's share of low lines differs by 0.021 on average, 1.000 at most (166 scans)|
+[2026-12-03 13:46:36] finished (Jev's speed check); card 15 MiB, 0 %
+[2026-12-03 13:46:51] pool read started again

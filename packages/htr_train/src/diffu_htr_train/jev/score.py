@@ -4,10 +4,18 @@ beside it, scored for "the text matches the line", and the lines' scores gathere
 Run with ``envs/vllm``'s Python (it holds vLLM, not the project's other packages, so the ALTO file is read here)::
 
     CUDA_VISIBLE_DEVICES=2 packages/htr_train/envs/vllm/.venv/bin/python -m diffu_htr_train.jev.score \
-        PAIRS.tsv OUT_DIR --model runs/htr/jev-all/output/checkpoint-45486 [--limit N]
+        PAIRS.tsv OUT_DIR --model runs/htr/final/hub/diffu-minicpm-ocr-htr-jev [--limit N]
 
-``--model`` has no default: name the Jev to score with (above, E62's checkpoint of ``jev-all``; a publishing
-folder is not one).
+``--model`` has no default: name the Jev to score with. Above, the publishing folder of ``jev-all``'s checkpoint
+45486: the same weights byte for byte, with the config vLLM loads (``Qwen3_5ForConditionalGeneration``). The
+checkpoint folder itself names ``Qwen3_5ForSequenceClassification``, which this vLLM builds without the vision tower
+and fails on ("no module or parameter named 'visual'", 3 Dec).
+
+Speed (CURATION E79, a quiet RTX PRO 6000): one engine scores about 160 lines a second once it runs, whatever the
+images' size and however many threads prepare them: its own work on each request is the limit, the card is 90 % busy.
+Each ``classify`` call begins with 11 s in which the card idles (vLLM prepares 2,048 requests first), so a call holds
+:data:`SCANS_A_BATCH` scans (about 26,000 lines), and the next call's lines are cut and drawn while one is scored
+(:func:`prepared_ahead`). With 64 scans a call and the card waiting for each cut, the pools ran at 62.
 
 ``PAIRS.tsv`` holds a scan's image and its ALTO file a line, tab-separated. ``OUT_DIR`` gets JSON-lines parts, one
 row a scan (:class:`ScanScore`), and a scan a part holds is skipped, so a stopped run goes on where it was.
@@ -23,8 +31,8 @@ import math
 import sys
 import time
 import xml.etree.ElementTree as ET
-from collections.abc import Iterator, Sequence
-from concurrent.futures import ProcessPoolExecutor
+from collections.abc import Callable, Iterable, Iterator, Sequence
+from concurrent.futures import Executor, Future, ProcessPoolExecutor
 from pathlib import Path
 from typing import Annotated
 
@@ -42,7 +50,7 @@ MIN_SIDE = 10  # a line's box must be this many pixels on its shorter side, as t
 FONT = Path("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf")
 MATCH = 0.5  # the score from which Jev calls a pair a match
 PART = 5_000  # scans a part
-SCANS_A_BATCH = 64
+SCANS_A_BATCH = 512  # scans a classify call: about 26,000 lines, so the call's idle start is 7 % of it
 
 Image.MAX_IMAGE_PIXELS = None
 
@@ -160,6 +168,23 @@ def _chunks(pairs: Sequence[tuple[str, str]], size: int) -> Iterator[Sequence[tu
         yield pairs[start : start + size]
 
 
+def prepared_ahead[T, R](
+    pool: Executor, prepare: Callable[[T], R], batches: Iterable[Sequence[T]]
+) -> Iterator[list[R]]:
+    """Each batch's items prepared by ``pool``, in order, with the batch after it already in work: the pool cuts and
+    draws the next lines while the GPU scores these."""
+
+    def begin(batch: Sequence[T] | None) -> list[Future[R]] | None:
+        return None if batch is None else [pool.submit(prepare, item) for item in batch]
+
+    remaining = iter(batches)
+    current = begin(next(remaining, None))
+    while current is not None:
+        ahead = begin(next(remaining, None))
+        yield [future.result() for future in current]
+        current = ahead
+
+
 def held(out: Path) -> set[str]:
     """The scans the parts of ``out`` hold."""
     return {json.loads(line)["image"] for part in out.glob("part-*.jsonl") for line in text_lines(part) if line.strip()}
@@ -200,8 +225,7 @@ def main(
         rows.clear()
 
     with ProcessPoolExecutor(workers) as pool:
-        for chunk in _chunks(todo, SCANS_A_BATCH):
-            made = list(pool.map(_prompts, chunk))
+        for made in prepared_ahead(pool, _prompts, _chunks(todo, SCANS_A_BATCH)):
             prompts = [prompt for _, scan_prompts in made for prompt in scan_prompts or []]
             outputs = (
                 jev.classify(prompts, pooling_params=PoolingParams(use_activation=False), use_tqdm=False)
@@ -214,16 +238,16 @@ def main(
                     lost += 1
                     continue
                 rows.append(scan_score(image, [next(scores) for _ in scan_prompts]))
-            scored += len(chunk)
+            scored += len(made)
             lines += len(prompts)
             if len(rows) >= PART:
                 flush()
-            if scored % (SCANS_A_BATCH * 10) == 0:
-                rate = scored / (time.time() - start)
-                print(
-                    f"{scored} of {len(todo)} scans, {lines} lines, {rate:.1f} scans a second, {lost} unreadable",
-                    flush=True,
-                )
+            seconds = time.time() - start
+            print(
+                f"{scored} of {len(todo)} scans, {lines} lines, {scored / seconds:.1f} scans and "
+                f"{lines / seconds:.0f} lines a second, {lost} unreadable",
+                flush=True,
+            )
     if rows:
         flush()
     print(f"done: {scored - lost} scans scored, {lost} unreadable, {lines} lines", flush=True)
