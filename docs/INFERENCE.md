@@ -597,7 +597,11 @@ at 2 MP, each page read back line by line (27 Nov to 1 Dec 2026; every number in
 | **The setting to use: SGLang, SageAttention, guidance on every step** | **60.4-60.7** | **5.52-5.63 % (three draws; no measurable loss)** |
 | Our own pipeline as run until now (compiled, guidance over the first half) | 58.2 | 7.51 % (2 points worse) |
 
-The setting to use draws the same bytes every time it is run, through every path below.
+The setting to use draws the same bytes every time it is run, through every path below. Its seconds are those of
+every page after a server's first, whatever the page's size or its prompt's length (the first page of a server
+compiles its GPU kernels: 75 s). That holds because the plugin compiles SGLang's norm kernels once; SGLang as
+it ships compiles them again for every new page size or prompt length, and a labelled run's pages then take 62 to
+64 s each ("What the plugin changes", and "What was measured", below).
 
 **How a run is laid out.** Two kinds of process, in two Python environments:
 
@@ -619,7 +623,7 @@ run file ──> diffu-run (Ray Data)                         SGLang Diffusion (
   decoder turns the result into the image (about 1 %). So a deployment has one encoder, as many denoisers as it has
   GPUs for them, and one decoder. `diffu-run` talks to the head as to one server.
 
-**What is verified, and what is not** (1 Dec 2026, all on one GPU):
+**What is verified, and what is not** (1 and 3 Dec 2026, all on one machine with one GPU):
 
 | | State |
 |---|---|
@@ -627,6 +631,10 @@ run file ──> diffu-run (Ray Data)                         SGLang Diffusion (
 | `diffu-run` with the SGLang engine: 40 pages, none failed; three pages byte for byte the pages sent by hand | verified |
 | Disaggregated, one of each role on one GPU: the one-process server's pages byte for byte, no time lost | verified on 3 pages |
 | Disaggregated with two denoisers behind one head, through `diffu-run` with two actors | verified on 8 pages: 4 a denoiser, every page byte for byte the one server's |
+| The image (`.docker/sglang.dockerfile`) run as a pod runs it: one server; and the disaggregated layout as two containers with names and addresses of their own (a front and a further denoiser) | verified 3 Dec: the same pages byte for byte; with the manifest's own launchers under the pods' DNS names, through `diffu-run` with two actors (6 pages, 3 a denoiser, none failed) |
+| What happens when a process stops: a process of the front, a denoiser between pages and in the middle of one, a denoiser that is not up, a stop with a page in flight | verified 3 Dec in containers ("When something stops", below) |
+| `diffu-run` while its server is away: the front stopped and started again in the middle of a run | verified 3 Dec: 4 pages with two actors, none failed, the same bytes |
+| A Kubernetes cluster (`deploy/sglang/`) | **not applied to one**: the manifests' pods are verified as Docker containers only |
 | Roles on different GPUs or machines, and the pages an hour of several denoisers | **not verified** (one free GPU here) |
 | The guided and unguided pass of a step on two GPUs at once | not verified |
 | Inside diffu-batch | not built: see the end of this section |
@@ -634,7 +642,7 @@ run file ──> diffu-run (Ray Data)                         SGLang Diffusion (
 ### What the plugin changes
 
 Loaded into SGLang by `SGLANG_EXTERNAL_MODEL_PACKAGE=diffu_sglang_moss` (SGLang imports the package in every process
-it starts; nothing of SGLang is patched or copied):
+it starts; nothing of SGLang's source is patched or copied):
 
 - **The sample page is a request field:** SGLang's usual image input, the `image` upload of `POST /v1/images/edits`
   online, `image_path` offline. A request with one runs as SGLang's TI2I task, one without as T2I.
@@ -647,6 +655,15 @@ it starts; nothing of SGLang is patched or copied):
   passes of guidance.
 - **Its sampling defaults are ours:** the official demo's negative prompt, the unconditional pass skipping block 22
   from the first step, guidance on every step.
+- **SGLang's norm kernels are compiled once, not once a page size** (`norms.py`; `DIFFU_SGLANG_COMPILE_NORMS_ONCE`,
+  `1` by default, `0` leaves SGLang's own). SGLang runs the DiT's norms through three Triton kernels that take the
+  number of tokens as a compile-time constant, so every page whose prompt length or size the server has not drawn
+  before compiles them again in its first step: 7 kernels, about 2.5 s a page. Our 40 test pages are 40 different
+  shapes, and a labelled run's pages are nearly all new ones. The plugin jits SGLang's own three functions again with
+  the number of tokens passed when the kernel is launched: the same bits and the same launch time on 40 shapes
+  (`runs/htr/moss_bench/norm_twins_check.py`), and one compiled kernel for every page. Measured 3 Dec from an empty
+  kernel cache, pages 1 to 3 of set40: 60.3, 61.0, 60.9 s with it against 62.3, 63.9, 63.3 s without, the same bytes;
+  9 kernels compiled where SGLang's own compiled 34.
 - **Optional:** the DiT's projections in MXFP8 (`DIFFU_SGLANG_DIT_PRECISION=mxfp8` in the server's or the denoiser's
   environment): about 0.3-0.4 points of read-back, on the edge of what 40 pages can show, for a quarter less time
   (46.5 s a page with the blocks compiled, which the plugin no longer does; expect about 7 % more without).
@@ -656,25 +673,26 @@ prompt, sample and noise (`packages/sglang_moss/tests`).
 
 ### Setting up the SGLang environment
 
-Once per machine or image. It needs the CUDA 13.0 toolkit with `nvcc` to build SageAttention (the build runs on the
-CPU), a driver that shows CUDA 13.0 or later in `nvidia-smi`, and `uv`.
+Once per machine or image, from this repository's folder. It needs the CUDA 13.0 toolkit with `nvcc` to build
+SageAttention (the build runs on the CPU), a driver that shows CUDA 13.0 or later in `nvidia-smi`, and `uv`.
 
 ```bash
 ENV=<sglang-env>                                   # a new folder for the environment
 export CUDA_HOME=/usr/local/cuda-13.0 PATH=/usr/local/cuda-13.0/bin:$PATH
 
-# 1. SGLang and torch
+# 1. SGLang and torch: the packages the measurements ran on, each at its version
 uv venv --python 3.12 $ENV
 printf 'kernels ; sys_platform == "never"\n' > $ENV/overrides.txt     # leave out Hub kernel downloads
-uv pip install --python $ENV/bin/python "sglang[diffusion]==0.5.23" "torch==2.14.1" torchvision \
+uv pip install --python $ENV/bin/python -r packages/sglang_moss/requirements-sglang-0.5.23-cu130.txt \
     --extra-index-url https://download.pytorch.org/whl/cu130 --index-strategy unsafe-best-match \
-    --overrides $ENV/overrides.txt
+    --prerelease=allow --overrides $ENV/overrides.txt
 
 # 2. our plugin
 uv pip install --python $ENV/bin/python --no-deps -e packages/sglang_moss
 
 # 3. SageAttention 2, built for the card (12.0 is the RTX PRO 6000 Blackwell's architecture, sm_120)
-git clone https://github.com/thu-ml/SageAttention <src>/SageAttention        # measured at commit d970424
+git clone https://github.com/thu-ml/SageAttention <src>/SageAttention
+git -C <src>/SageAttention checkout d9704247a5139ab4c03bf7fc6b35cc0e2cbb5ea4  # the commit measured (18 Nov 2025)
 sed -i 's/-std=c++17/-std=c++20/g' <src>/SageAttention/setup.py              # torch 2.14's headers need C++20
 uv pip install --python $ENV/bin/python ninja setuptools wheel
 TORCH_CUDA_ARCH_LIST="12.0" MAX_JOBS=16 CUDA_VISIBLE_DEVICES= \
@@ -687,12 +705,18 @@ uv pip install --python $ENV/bin/python mooncake-transfer-engine-cuda13==0.3.14
 cd /tmp && CUDA_VISIBLE_DEVICES= $ENV/bin/python -c "import torch, sageattention, diffu_sglang_moss; from mooncake.engine import TransferEngine; print('ok')"
 ```
 
-- `packages/sglang_moss/requirements-sglang-0.5.23-cu130.txt` is the exact set of packages the measurements ran on
-  (step 1 as a pinned list: `uv pip install -r` it with the same index options).
+- **Step 1 installs a pinned list, not `sglang[diffusion]==0.5.23` by name.** sglang 0.5.23 depends on a beta of
+  `flash-attn-4`, so uv refuses it without `--prerelease=allow` ("No solution found ... pre-releases weren't
+  enabled"), and with that option an unpinned install takes the newest pre-release of everything else too: on 3 Dec
+  2026 it resolved 26 packages to other versions than the measured ones, 8 of them pre-releases (`safetensors
+  0.9.0rc1`, `protobuf 7.37.0rc3` among them). The list is what the measurements ran on, so the option changes nothing
+  in it.
+- **Step 3 checks out the commit that was measured.** SageAttention's main branch has moved since.
 - The plain `mooncake-transfer-engine` wheel is built for CUDA 12 and fails to import with `libcudart.so.12: cannot
   open shared object file`: install the `-cuda13` one.
 - `kernels` is a dependency of sglang that downloads compute kernels from the Hub at run time; MOSS-Image uses none of
-  them, so the override leaves it out. Nothing here needs `trust_remote_code`. Set `HF_HUB_OFFLINE=1` and SGLang reads
+  them, so the override leaves it out (the measurements ran both with it installed and without: nothing differs).
+  Nothing here needs `trust_remote_code`. Set `HF_HUB_OFFLINE=1` and SGLang reads
   the model folder alone.
 - On another kind of card, give step 3 that card's architecture. Only sm_120 is measured.
 
@@ -723,7 +747,7 @@ CUDA_HOME=/usr/local/cuda-13.0 PATH=/usr/local/cuda-13.0/bin:<sglang-env>/bin:$P
 <sglang-env>/bin/sglang serve --model-type diffusion --model-path /models/hf-<dit-name> \
     --disable-autocast true \
     --attention-backend sage_attn --component-attention-backends text_encoder=torch_sdpa \
-    --warmup-mode off --num-gpus 1 --host 127.0.0.1 --port 30000 --output-path ""
+    --warmup-mode off --num-gpus 1 --host 127.0.0.1 --port 30000 --output-path "" --input-save-path ""
 
 curl -s http://127.0.0.1:30000/health        # answers 200 once the model is loaded, in about a minute
 ```
@@ -735,10 +759,18 @@ curl -s http://127.0.0.1:30000/health        # answers 200 once the model is loa
 | `--component-attention-backends text_encoder=torch_sdpa` | the text encoder has no SageAttention kernel |
 | `--warmup-mode off` | no synthetic first request; the first real page is as fast as the rest |
 | `--output-path ""` | the server keeps no copy of the pages it draws |
+| `--input-save-path ""` | nor of the sample pages it is sent: each lies in a temporary folder for the length of its request. Without it every sample is kept for ever in `inputs/uploads` below the folder the server was started in, 2 to 3 MB a page |
 | `CUDA_VISIBLE_DEVICES` | the server sees that GPU alone, as its GPU 0 |
 
-It takes about 38 GB of the GPU's memory at 2 MP. Leave `--enable-torch-compile` off (below). `--host 0.0.0.0` lets
-other machines reach it.
+It takes 38 to 44 GB of the GPU's memory at 2 MP (46 GB held on the card). Leave `--enable-torch-compile` off
+(below). `--host 0.0.0.0` lets other machines reach it.
+
+**The first page of a server is slower when its kernel cache is empty.** SGLang compiles its GPU kernels the first
+time a process draws (two with `nvcc`, the rest with Triton: 9 files in all with the plugin) and keeps them in
+`~/.cache/sglang` and `~/.cache/sgl_diffusion`: about 15 s more on that one page (75 s for 60 s). Every later page
+finds them, whatever its size. A machine that has drawn before starts warm; a container starts with an empty cache
+every time (its `~/.cache` is below `/tmp`), which costs those 15 s once a container. Putting the compiled kernels
+into the image was tried on 3 Dec and taken out again: it saved the 15 s and nothing else.
 
 ### Whole labelled pages through Ray Data: `diffu-run`
 
@@ -769,6 +801,13 @@ diffu-run --jobs /data/runs/example.jsonl --draw-settings /data/runs/draw.json \
 - **Before anything loads** the run checks that the server answers `/health`, and refuses to start if it does not. A
   page the server fails is a failed row with the server's error; a rerun into the same `--out` draws it again
   (section 10).
+- **A server that is away is waited for.** When no connection to the server opens, or the one a page was sent on
+  drops before the reply (a server that starts again does both), the actor sends the page again every 5 s until
+  the server takes it, for up to 15 minutes; only then is the page a failed row. Before 3 Dec an actor gave the
+  page up at once, so a server that was away for half a minute would have cost every page the actors were handed
+  in that time. Measured 3 Dec: the front stopped and started again 42 s into a run of 4 pages with two actors
+  (away 66 s); the run ended with 4 pages, none failed, the bytes of 1 Dec. A page's seconds in the table include
+  its wait. A page the server *answers* with an error is not sent again: the error is the page's.
 - **`--gpus` and `--actors-per-gpu` count the actors, which are now clients.** Each sends one page at a time, so have
   as many actors as the servers can draw pages at once: one for one server, N for a disaggregated head with N
   denoisers (`--gpus 1 --actors-per-gpu N`: the actors then share one GPU for the read-back alone, about 2 GB each).
@@ -784,10 +823,30 @@ labelled), 41 minutes in all with the model already loaded.
 
 ### Disaggregated: one encoder, several denoisers, one decoder
 
-Each role is its own `sglang serve` process; a head takes the HTTP requests and hands each page to a free denoiser.
-Tensors pass between the roles through Mooncake (step 4 above), here over TCP. Start the roles one by one, each once
-the one before prints its ready line, then the head, as SGLang's own test does
-(`multimodal_gen/test/single_test_file/test_disagg_server.py`).
+Each role is its own `sglang serve` process; a head takes the HTTP requests and hands each page to a denoiser. Tensors
+pass between the roles through Mooncake (step 4 above), here over TCP.
+
+**The layout to use: a front, and further denoisers.**
+
+```
+diffu-run's actors ── HTTP ──> the front, one machine, ONE GPU: head, encoder, decoder, denoiser 0
+                                  │ tensors (Mooncake, TCP)
+                                  ├──> denoiser 1: a GPU of its own, on any machine
+                                  └──> denoiser 2 ...
+```
+
+- **The head and the encoder run on one machine.** The head writes a request's sample page to a file and hands the
+  encoder the file's *path*, so the two must see one filesystem. With the encoder on another machine every page
+  fails with HTTP 500 (`FileNotFoundError` in the encoder's log; found 3 Dec with one container a role). SGLang takes
+  a sample inside the request only as a form field, and its form parser refuses a field over 1 MB; a sample page is
+  2 to 3 MB.
+- **The encoder and the decoder share the front's GPU with a denoiser.** They are about 1 % of a page each: the four
+  processes on one GPU draw a page in the time one server does, so a GPU for them alone would be a GPU that draws
+  nothing.
+- So the front alone is a whole server on one GPU, and each further denoiser adds a GPU of drawing. Disaggregating
+  does not make a page faster (measured: the same bytes in the same time). It puts one address in front of every
+  GPU, and a further GPU loads the DiT alone (10 GB of weights) where a whole server loads the text encoder too
+  (28 GB).
 
 ```bash
 export HF_HUB_OFFLINE=1 SGLANG_EXTERNAL_MODEL_PACKAGE=diffu_sglang_moss      # every process, the head too
@@ -795,57 +854,98 @@ export MC_FORCE_TCP=1 MOONCAKE_PROTOCOL=tcp                                  # M
 export CUDA_HOME=/usr/local/cuda-13.0 PATH=/usr/local/cuda-13.0/bin:<sglang-env>/bin:$PATH
 COMMON="--model-type diffusion --model-path /models/hf-<dit-name> --disable-autocast true \
   --attention-backend sage_attn --component-attention-backends text_encoder=torch_sdpa --warmup-mode off"
-HEAD=tcp://<head-host>:31000
+FRONT=<front host>                    # the name the other machines reach the front's machine by
+HEAD=tcp://$FRONT:31000
 
-# one encoder (the text encoder, and the VAE for the sample page): wait for "Role ENCODER ready"
-CUDA_VISIBLE_DEVICES=<gpu A> sglang serve $COMMON --disagg-role encoder --disagg-server-addr $HEAD \
-    --scheduler-port 31110 --master-port 31510 --num-gpus 1 --base-gpu-id 0 &
+# ON THE FRONT'S MACHINE: four processes on one GPU
+export CUDA_VISIBLE_DEVICES=<gpu>
+sglang serve $COMMON --disagg-role encoder --disagg-instance-id 0 --disagg-server-addr $HEAD \
+    --disagg-p2p-hostname $FRONT --scheduler-port 31110 --master-port 31510 --num-gpus 1 --base-gpu-id 0 &
+sglang serve $COMMON --disagg-role decoder --disagg-instance-id 0 --disagg-server-addr $HEAD \
+    --disagg-p2p-hostname $FRONT --scheduler-port 31130 --master-port 31530 --num-gpus 1 --base-gpu-id 0 &
+sglang serve $COMMON --disagg-role denoiser --disagg-instance-id 0 --disagg-server-addr $HEAD \
+    --disagg-p2p-hostname $FRONT --scheduler-port 31120 --master-port 31520 --num-gpus 1 --base-gpu-id 0 &
+# the head: its lists name each role exactly as the role names itself; the denoisers in the order of their instance ids
+sglang serve $COMMON --disagg-role server --scheduler-port 31000 --host 0.0.0.0 --port 30000 \
+    --output-path "" --input-save-path "" \
+    --encoder-urls "tcp://$FRONT:31110" \
+    --denoiser-urls "tcp://$FRONT:31120;tcp://<host B>:31120;tcp://<host C>:31120" \
+    --decoder-urls "tcp://$FRONT:31130" --disagg-timeout 600 &
 
-# a denoiser a GPU (the DiT): wait for "Role DENOISER ready" from each
-CUDA_VISIBLE_DEVICES=<gpu B> sglang serve $COMMON --disagg-role denoiser --disagg-server-addr $HEAD \
-    --scheduler-port 31120 --master-port 31520 --num-gpus 1 --base-gpu-id 0 &
-CUDA_VISIBLE_DEVICES=<gpu C> sglang serve $COMMON --disagg-role denoiser --disagg-instance-id 1 \
-    --disagg-server-addr $HEAD --scheduler-port 31121 --master-port 31521 --num-gpus 1 --base-gpu-id 0 &
+# ON EACH FURTHER MACHINE (B, C, ...): a denoiser a GPU, instance 1, 2, ... in the order of the head's list
+CUDA_VISIBLE_DEVICES=<gpu> sglang serve $COMMON --disagg-role denoiser --disagg-instance-id 1 --disagg-server-addr $HEAD \
+    --disagg-p2p-hostname <host B> --scheduler-port 31120 --master-port 31520 --num-gpus 1 --base-gpu-id 0 &
 
-# one decoder (the VAE): wait for "Role DECODER ready"
-CUDA_VISIBLE_DEVICES=<gpu A> sglang serve $COMMON --disagg-role decoder --disagg-server-addr $HEAD \
-    --scheduler-port 31130 --master-port 31530 --num-gpus 1 --base-gpu-id 0 &
-
-# the head: no GPU; it answers once every role has joined
-sglang serve $COMMON --disagg-role server --scheduler-port 31000 --host 0.0.0.0 --port 30000 --output-path "" \
-    --encoder-urls "tcp://<host A>:31110" \
-    --denoiser-urls "tcp://<host B>:31120;tcp://<host C>:31121" \
-    --decoder-urls "tcp://<host A>:31130" --disagg-timeout 1200 &
-curl -s http://<head-host>:30000/v1/models                                   # answers once it is up
+curl -s http://$FRONT:30000/v1/models           # answers once the head is up
+grep "registered RoleType" <the head's log>     # one line a role: ENCODER[0], DECODER[0], DENOISER[0], DENOISER[1], ...
 ```
 
-- **Several instances of a role are a semicolon-separated list** in the head's `--encoder-urls`, `--denoiser-urls`
-  and `--decoder-urls`. The head hands a page to a free instance (`--disagg-dispatch-policy round_robin`, the
-  default, or `max_free_slots`).
-- **Ports:** the head binds its `--scheduler-port` and the three after it (31000-31003 here); a role binds its
-  `--scheduler-port` for its work and takes its `--master-port` for itself. Give every process its own.
-- **Which GPU:** `CUDA_VISIBLE_DEVICES` on each process, with `--base-gpu-id 0`. The encoder and the decoder are
-  light (about 17 GB and 2 GB) and share a GPU; a denoiser takes about 12 GB idle and the rest of the 38 GB while it
-  draws.
-- **`diffu-run` is unchanged:** `--sglang-url http://<head-host>:30000`, and as many actors as there are denoisers
-  (above).
-- **The first page through each denoiser is slower** only if compile is on; with the setting above it is not.
+- **Each role is told its own address, and the head's lists repeat it character for character.** A role binds its
+  work port on every interface but registers with the head as `tcp://<--disagg-p2p-hostname>:<--scheduler-port>`, and
+  the head drops a registration that is not, as a string, in its lists (its log then says `register for role=...
+  with unknown work_endpoint=...; dropping registration`). The option's default is `127.0.0.1`, right only when every
+  process runs on one machine. The same address is the one the other roles send tensors to (Mooncake, on a port of
+  its own choosing in each role), so the machines must reach each other there on any port, and the head on its
+  `--scheduler-port` and the three after it.
+- **The start order is free** (verified 3 Dec: every process started at once). A role that is up before the head
+  waits for it, and the head does not wait for its denoisers: a page handed to one that is not up yet waits there
+  and is drawn when the denoiser comes (measured: one came a minute late).
+- **`--input-save-path ""` on the head**, as on one server: no sample page is kept. `--output-path ""`: no drawn
+  page either.
+- **`--disagg-timeout 600` on the head:** the seconds, counted from a page's arrival, after which the head gives
+  the page up and answers it with HTTP 500. SGLang's default is an hour. Only a page whose denoiser died under it
+  runs into this ("When something stops", below); keep it longer than your slowest denoiser start plus two pages,
+  and under the 1800 s `diffu-run` waits for a reply.
+- **Several denoisers** are a semicolon-separated list in the head's `--denoiser-urls`. Give each its own
+  `--disagg-instance-id`: 0, 1, 2, ... in the order of the list (the default is 0 for every process). Two denoisers
+  on one machine with two GPUs: each its own `CUDA_VISIBLE_DEVICES`, `--scheduler-port` and `--master-port`.
+- **The head hands the pages out in turn:** each listed denoiser after the other (`--disagg-dispatch-policy
+  round_robin`, the default), at most two pages at one denoiser at a time (read in the code). With as many actors
+  as denoisers, each denoiser has one page. It goes by its list, not by which denoisers have registered or are
+  alive ("When something stops", below): list the denoisers that exist, and no others.
+- **Ports:** the head binds its `--scheduler-port` and the three after it (31000-31003 here) and serves HTTP on
+  `--port`; a role binds its `--scheduler-port` for its work and takes its `--master-port` for itself.
+- **The GPU's memory** at 2 MP pages: the front 32 GB once loaded and 53 GB once it has drawn; a further denoiser
+  12 GB and 35 GB.
+- **`diffu-run` is unchanged:** `--sglang-url http://<front host>:30000`, and as many actors as there are denoisers
+  in all, the front's own included (`--gpus 1 --actors-per-gpu N`).
+- **A denoiser needs a GPU of its own to add anything.** Two on one GPU share it: 131 to 136 s a page on each actor.
 
-Measured (1 Dec), one of each role, all four processes on one GPU: with plain attention the pages are the one-process
-server's byte for byte (3 pages), at 73.4-74.3 s a page against 72.8-74.0 s, so the split itself costs nothing; the
-sample, its placement and the seed survive the hand-over between roles.
+**When something stops.** A role registers with the head once, when it starts (SGLang 0.5.23 has no heartbeat), and
+the head hands its pages to the denoisers of its list by their addresses, registered or not. So nothing has to be
+watched, and nothing restarted by hand. Measured 3 Dec with containers of the image on one GPU, a front and one
+further denoiser, every page compared byte for byte with 1 Dec's:
 
-#### Several denoisers
+| What happens | What was seen | What it costs a run |
+|---|---|---|
+| One of the front's four processes dies. | The launcher stops the other three and the container ends, not zero, within 2 s. Started again, the front is up and its roles registered in 34 s. | The pages in flight; `diffu-run` waits for the front and sends them again. |
+| The front starts again while a run is on (a restart, or a new list of denoisers). | A further denoiser keeps running and needs nothing: it finished the page it had for the head that went, then drew for the new head, which logs only its own three roles as registered and hands it pages all the same. With two actors on 4 pages, the front stopped 42 s in and back 66 s later: 4 pages, none failed, the same bytes. | The pages in flight are sent again; the actors wait meanwhile. |
+| A further denoiser dies between pages. | Started again, it registers within 30 s and draws; the same bytes. | Nothing. |
+| A further denoiser dies while it draws a page. | No other denoiser draws the page. Its request is answered with HTTP 500 once the head's timeout has passed since the page arrived: 150.0 s after it was sent with the timeout at 150 (the head's log: `DiffusionServer timeout: request ... not completed within 150.0s`). The denoiser, started again at once, had registered 29 s after it was killed, and the two pages after it came out right, one on each denoiser. | One failed row, which a rerun draws; its actor waits out the timeout. |
+| A denoiser of the head's list is not up. | The pages handed to it wait for it: one was sent 30 s before its denoiser was started and came 120 s after it was sent, the same bytes. | The wait; past the timeout the page fails as in the row above. |
+| A stop is asked for (SIGTERM, as Kubernetes stops a pod). | **One whole server** finishes the page it is drawing, answers it and ends: 54 s after it was asked 20 s into a page, the bytes right. **The front**, idle, ends in 1 to 2 s; with a page in flight it does not end by itself (its denoiser ends at once and its head goes on waiting for the page): killed after the time it was allowed, the page's request left without a reply. **A further denoiser**, idle, ends in 1 to 3 s. | For the front: the pages in flight, which `diffu-run` sends again once it is back. |
 
-Verified on one GPU (1 Dec 2026): one encoder, two denoisers and one decoder behind one head, `diffu-run` with two
-actors (`--gpus 1 --actors-per-gpu 2`), 8 pages. None failed, the head handed each denoiser 4 pages, and every page is
-the one-server run's byte for byte (read back 5.08 % in both).
+Until the timeout has answered a page that died with its denoiser, the front does not end by itself when asked to
+stop either (it was killed after the 120 s allowed; once the page was answered, it ended in 1 s).
 
-- **Give each instance of a role its own `--disagg-instance-id`** (0, 1, 2, ... in the order of the head's list; the
-  default is 0 for every process).
-- **A denoiser needs a GPU of its own to add anything.** Two on one GPU share it: 131 s a page on each actor, and the
-  8 pages took 550 s where one server takes about 490 s. With both drawing they hold 81 GB of the card.
-- **Not measured:** denoisers on GPUs of their own, which is where the pages an hour should grow with their number.
+Measured, all on one GPU. 1 Dec, on the host: one of each role with plain attention draws the one-process server's
+pages byte for byte (3 pages) at 73.4-74.3 s a page against 72.8-74.0 s, so the split itself costs nothing; one
+encoder, two denoisers and one decoder behind one head, `diffu-run` with two actors, 8 pages: none failed, 4 pages
+a denoiser, every page the one-server run's byte for byte (read back 5.08 % in both). 3 Dec, as containers of the
+image (a front and one further denoiser, each with a name and an address of its own): all four roles registered
+34 s after the start; pages drawn by both denoisers, byte for byte the host's; `diffu-run` with two actors, 4 pages,
+none failed, 2 a denoiser, the table's JPEGs byte for byte the 1 Dec run's. The same day with the launchers read out
+of `deploy/sglang/disaggregated.yaml` itself and the pods' Kubernetes DNS names as the containers' network names:
+registered after 35 s; `diffu-run` with two actors, 6 pages, none failed, 3 a denoiser, byte for byte again.
+
+**The head's other way of handing pages out** (`--disagg-dispatch-policy max_free_slots`: to the denoiser with the
+most free places, not to the next in turn) was not run on a GPU. In turn, a page can be handed to a denoiser that
+is still busy while another has just become free. With our pages that costs nothing: they take 59.8 to 61.6 s each,
+and the two rules, simulated with those times for 2, 4 and 8 denoisers, give the same pages an hour (0.0 to 0.1 %
+apart). It would matter for pages of very different sizes (45 to 75 s: 2 to 6 %).
+
+**Not measured:** denoisers on GPUs of their own, which is where the pages an hour should grow with their number,
+and Mooncake between machines.
 
 ### What was measured, and what not to switch on
 
@@ -871,6 +971,24 @@ two minutes on the first page, and a compiled server does not draw the same pixe
 dB between two runs of one setting). SGLang's MOSS-Image refuses `--enable-torch-compile` as it ships, and the plugin
 no longer carries what compiling needed (it, fused QKV, row-wise FP8 and the Cache-DiT mount were removed on 1 Dec
 2026; the code as it was is commit `53f4348`).
+
+**The norm kernels, and a page the server has not drawn before (3 Dec).** Until 3 Dec every benchmark drew the same
+40 pages on a machine whose kernel cache already held them, so no number above shows what SGLang as it ships does on
+a new page: it compiles its norm kernels again for that page's number of tokens. Measured from an empty kernel cache
+on pages 1 to 3 of set40, each of its own size and prompt length (`runs/htr/sglang_image_gpu7.sh`,
+`sglang_image_gpu8.sh`):
+
+| | Seconds a page | A page's first step | Kernels compiled |
+|---|---|---|---|
+| SGLang's kernels as shipped (`DIFFU_SGLANG_COMPILE_NORMS_ONCE=0`) | 62.3, 63.9, 63.3 | 2.8 to 3.5 s | 34 after four pages |
+| **Compiled once (the plugin's default)** | **60.3, 61.0, 60.9** | 1.25 to 1.29 s | 9, all at the server's first page |
+| The norms in torch, SGLang's kernels left out (not offered) | 71.8, 72.7 (pages 1 and 2) | 2.2 s | 5 |
+
+All three draw the same bytes. The kernels cannot be left out: 2.52 s a step without them, 2.09 s with. Shipping
+compiled kernels inside the image was built and taken out again the same day: it helps only the page shapes shipped.
+The "4 % slower in a container" first seen on 3 Dec was this and nothing of Docker's: the host's cache held the
+test pages' kernels, a new container's did not (host and container, each with an empty and with a filled cache:
+77.8 and 62.6 s, 60.6 and 60.3 s on both).
 
 **The server's 8-bit image.** SGLang turns the drawn image into 8 bits by cutting off the fraction where our pipeline
 rounds, so a page from the server is on average half a grey level darker than the same page drawn in-process by
@@ -907,26 +1025,54 @@ generator.shutdown()
 SGLang processor (`ray.data.llm`'s `SGLangEngineProcessorConfig`) drives SGLang's language-model engine with chat
 prompts and cannot draw: the route for pages is `diffu-run` above.
 
+### On Kubernetes
+
+`deploy/sglang/` holds the two layouts as plain manifests, and a README that is the step by step for a cluster: the
+image, what must exist first, the placeholders, applying, scaling, what happens when something stops, pointing a run
+at it, and what is verified.
+
+- **`server.yaml`**: a Deployment of N replicas, each one `sglang serve` on one GPU with the setting to use, and a
+  Service in front. Readiness is `GET /health`.
+- **`disaggregated.yaml`**: the layout above. One StatefulSet for the front (one pod, one container, one GPU: the
+  head, the encoder, the decoder and denoiser 0 as four processes) and one for the further denoisers (a pod and a GPU
+  each), behind headless Services that give every pod a stable DNS name, which each role passes as
+  `--disagg-p2p-hostname`; and the Service `diffu-sglang-disagg` at the head, for the run. Scaling the denoisers is
+  two numbers in the file that must agree.
+
+Both run the image that `.docker/sglang.dockerfile` builds (`<registry>/diffu-sglang:<tag>`: this section's
+environment step for step, 17.9 GB, no weights) and read `/models/hf-<dit-name>` from the models volume. The RayJob
+of section 7 changes in three places: the draw settings say `"engine": "sglang"`, the entrypoint adds `--sglang-url`
+at the Service, and the workers need one GPU in all, for the read-back, with as many actors as replicas or denoisers
+(`--gpus 1 --actors-per-gpu N`).
+
+**Not applied to a cluster.** Every pod of both files is verified as a Docker container of the image with the pod's
+settings; the disaggregated file's two launchers were read out of the file itself and run under the pods' DNS names
+(3 Dec, one machine, one GPU). What only a cluster can show is listed in the README: the kubelet's restarts, the
+probes' timing, a NetworkPolicy, the device plugin, and more than one GPU.
+
 ### In diffu-batch
 
 Not built yet. diffu-batch's pod runs `diffu-moss-init` and then `diffu-run` with a fixed list of arguments
 (`packages/runner/src/diffu_batch_runner/main.py`), on an image built from this repository's inference image, which
-holds no SGLang. What it needs, in order:
+holds no SGLang. Two ways in; the first is the one `deploy/sglang/` is written for.
+
+**A campaign as clients of long-lived servers.** The servers are applied once (`disaggregated.yaml` or
+`server.yaml`) and stay up; a campaign's pods draw nothing themselves. It needs:
 
 1. **This repository at `ff47b6d` or later in the inference image** (the SGLang engine of `diffu-run`), built for the
    cluster's architecture. The image diffu-batch pins today is an older fork without it.
-2. **The SGLang environment in the image** ("Setting up" above) beside `/opt/venv`: a second Python (3.12), built on
-   a stage that has the CUDA 13.0 toolkit, for the cluster's card.
-3. **The pod's runner:** after `diffu-moss-init`, write the Hub layout (`diffu-moss-export-hf <model dir> --out
-   <work>/hf-model`, links), start `sglang serve` as in "One server on one GPU", wait for `/health`, and add
-   `--sglang-url http://127.0.0.1:30000` to `diffu-run`'s arguments when the model file's `draw:` says
-   `engine: sglang`; stop the server when `diffu-run` ends. One GPU a pod stays as it is: the server and the actor's
-   read-back share it.
-4. **A model file** whose `draw:` is `{engine: sglang, steps: 28, guidance_scale: 2.0, guidance_stop: 1.0}`; its
+2. **The pod's runner** adding `--sglang-url <the Service>` to `diffu-run`'s arguments when the model file's `draw:`
+   says `engine: sglang`, with as many actors as the servers draw pages at once (`--gpus 1 --actors-per-gpu N`).
+3. **A model file** whose `draw:` is `{engine: sglang, steps: 28, guidance_scale: 2.0, guidance_stop: 1.0}`; its
    converter passes `draw:` keys through as they are.
-5. **A disaggregated campaign** is a different shape from a pod a GPU: the roles and the head as long-lived services
-   (a Deployment a role, the denoisers scaled), and the campaign's pods as CPU clients with `--sglang-url` at the head.
-   That waits on the two-GPU measurements above.
+4. **One GPU among the campaign's pods**, for the read-back (about 2 GB an actor); none for drawing.
+
+**A server inside each pod** (a pod a GPU, as diffu-batch runs today). The pod's one GPU is then shared by the server
+and the read-back, so both must be in one container (the device plugin hands two containers of a pod different GPUs
+unless the cluster shares them by time-slicing): the SGLang environment as a second Python beside `/opt/venv` in the
+inference image ("Setting up" above, on a stage that has the CUDA 13.0 toolkit), and the runner writing the Hub
+layout (`diffu-moss-export-hf <model dir> --out <work>/hf-model`), starting `sglang serve` as in "One server on one
+GPU", waiting for `/health`, and stopping it when `diffu-run` ends.
 
 ### Comparing SGLang with our pipeline on a GPU
 

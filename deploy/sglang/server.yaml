@@ -1,0 +1,188 @@
+# SGLang Diffusion servers that draw pages for diffu-run, the simple layout (docs/INFERENCE.md, section 13, "One server
+# on one GPU"): N replicas, each one `sglang serve` process on one GPU with the setting to use (bf16, SageAttention,
+# guidance on every step, no compile), and a Service in front. A run points at the Service with
+# --sglang-url http://diffu-sglang.<namespace>.svc.cluster.local:30000 (deploy/sglang/README.md).
+# Every <...> is a value of your site.
+#
+# NOT APPLIED TO A CLUSTER. What is verified is this pod as a Docker container of the image on one machine with one
+# GPU (3 Dec 2026, runs/htr/sglang_image_gpu.sh): the image's user, a read-only root, no capability, /tmp and
+# /dev/shm as below, the pages the same bytes as the host's. The probes' timing and the Service's balancing have
+# not been run. See README.md, "Verified, and not".
+#
+#   kubectl -n <namespace> apply -f deploy/sglang/server.yaml
+#   kubectl -n <namespace> rollout status deployment/diffu-sglang --timeout=15m
+#   kubectl -n <namespace> logs -f deployment/diffu-sglang
+#
+# The image, <registry>/diffu-sglang:<tag>, is built from .docker/sglang.dockerfile (README.md, "The image"). It
+# holds the environment of section 13, "Setting up the SGLang environment", and sets what every process needs:
+# HF_HUB_OFFLINE=1, SGLANG_EXTERNAL_MODEL_PACKAGE=diffu_sglang_moss (the plugin: the sample-page input and our DiT),
+# OMP_NUM_THREADS=8, HOME=/tmp, and Mooncake over TCP for the disaggregated layout. It runs as UID 10001.
+#
+# The models volume must hold the Hub layout SGLang loads, /models/hf-<dit-name>, beside the model directory diffu-run
+# reads, /models/moss-<dit-name> (section 13, "The two model folders"; README.md says how to write it). The Hub
+# layout's weights are links to absolute paths: write it in a pod that mounts the volume at /models, as here.
+#
+# Why a Deployment: the replicas are interchangeable. Each draws any page it is sent and keeps nothing between
+# requests (--output-path ""), no client needs to name one replica, and nothing is stored per replica. A StatefulSet
+# would add stable names nobody uses here. The disaggregated layout (disaggregated.yaml) needs them and uses StatefulSets.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: diffu-sglang
+  namespace: <namespace>
+  labels:
+    app.kubernetes.io/name: diffu-sglang
+    app.kubernetes.io/component: server
+spec:
+  # As many replicas as GPUs for drawing; give the run as many actors as replicas (README.md).
+  replicas: <servers>
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 0  # a new pod would need one more GPU; replace one replica at a time instead
+      maxUnavailable: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: diffu-sglang
+      app.kubernetes.io/component: server
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: diffu-sglang
+        app.kubernetes.io/component: server
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+      nodeSelector:
+        <gpu node label>: <value>  # e.g. the label your GPU nodes carry for the Blackwell cards
+      tolerations:
+        - key: nvidia.com/gpu
+          operator: Exists
+          effect: NoSchedule
+      # A server asked to stop finishes the page it is drawing, answers it, and ends (measured: asked 20 s into a
+      # page, it ended 54 s later with exit code 143, the page answered and its bytes right). A page takes about a
+      # minute, 75 s as a pod's first: this gives it time.
+      terminationGracePeriodSeconds: 120
+      containers:
+        - name: sglang
+          image: <registry>/diffu-sglang:<tag>
+          # The command of section 13, "One server on one GPU", as args: the image's entrypoint (tini) stays in
+          # front of it, passes SIGTERM on and reaps what the server leaves (a `command:` would replace it). The
+          # device plugin hands the container one GPU, which it sees as its GPU 0, so CUDA_VISIBLE_DEVICES is not set.
+          args:
+            - sglang
+            - serve
+            - --model-type
+            - diffusion
+            - --model-path
+            - /models/hf-<dit-name>
+            - --disable-autocast  # the plugin requires it: autocast would change the sample's precision
+            - "true"
+            - --attention-backend  # SageAttention in the DiT: 72.8 to 60.6 s a page, no measurable loss
+            - sage_attn
+            - --component-attention-backends  # the text encoder has no SageAttention kernel
+            - text_encoder=torch_sdpa
+            - --warmup-mode  # no synthetic first request
+            - "off"
+            - --num-gpus
+            - "1"
+            - --host
+            - 0.0.0.0
+            - --port
+            - "30000"
+            - --output-path  # the server keeps no copy of the pages it draws
+            - ""
+            # nor of the sample pages it is sent: each is in a temporary folder for the length of its request. By
+            # default SGLang keeps every sample for ever, in inputs/uploads below its working directory (2 to 3 MB each).
+            - --input-save-path
+            - ""
+          ports:
+            - containerPort: 30000
+              name: http
+          # /health answers 200 once the model is loaded: 40 s in the container on the workstation, longer from a
+          # network volume. The startup probe allows 15 minutes before the pod is restarted.
+          startupProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 90
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 6
+          # No liveness probe: whether /health answers promptly while a page is being drawn is not verified, and a
+          # liveness failure would restart a server in the middle of a page.
+          resources:
+            # About 38 GB of the GPU's memory at 2 MP (measured). Host memory and CPUs are not measured: the weights
+            # (16.8 GB text encoder, 10.2 GB DiT, 0.25 GB VAE) pass through host memory while they load, so start from
+            # 64 GiB and 8 CPUs.
+            requests:
+              cpu: "<CPUs per server>"
+              memory: <memory per server>
+              nvidia.com/gpu: "1"
+            limits:
+              cpu: "<CPUs per server>"
+              memory: <memory per server>
+              nvidia.com/gpu: "1"
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true  # SGLang compiles its kernels into /tmp at its first page (15 s); every cache is there
+            capabilities:
+              drop: [ALL]
+          # No /data or /outputs: the sample page arrives in the request, and the server keeps nothing.
+          volumeMounts:
+            - name: models
+              mountPath: /models
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+            - name: dshm
+              mountPath: /dev/shm
+      volumes:
+        - name: models
+          persistentVolumeClaim:
+            claimName: diffu-models
+            readOnly: true
+        - name: tmp  # must allow execution (an emptyDir does): the compiled kernels are loaded from it
+          emptyDir: {}
+        - name: dshm  # SGLang's worker processes share tensors through it; counts against the memory limit
+          emptyDir:
+            medium: Memory
+            sizeLimit: 16Gi
+---
+# The address a run is given: --sglang-url http://diffu-sglang.<namespace>.svc.cluster.local:30000.
+#
+# A Service balances connections, not requests: kube-proxy picks a replica when a connection opens. Each diffu-run
+# actor keeps one keep-alive connection and sends one page at a time on it, so run as many actors as replicas. The
+# actors are not guaranteed to land one on each replica (kube-proxy's choice is random in iptables mode): two can share
+# a server while another idles. Not verified; look at each replica's log if a run is slower than replicas x one page a
+# minute.
+#
+# A page takes about a minute before the reply comes (diffu-run waits up to 1800 s). Any proxy, ingress or service mesh
+# between the run and the servers must allow an idle request well above that; reach the Service from inside the
+# cluster and none is needed.
+apiVersion: v1
+kind: Service
+metadata:
+  name: diffu-sglang
+  namespace: <namespace>
+  labels:
+    app.kubernetes.io/name: diffu-sglang
+    app.kubernetes.io/component: server
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: diffu-sglang
+    app.kubernetes.io/component: server
+  ports:
+    - name: http
+      port: 30000
+      targetPort: http

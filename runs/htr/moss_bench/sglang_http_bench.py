@@ -4,7 +4,8 @@ What sglang_bench.py does in-process with DiffGenerator, through the server a pr
 POST /v1/images/edits (multipart) with the page's prompt, its sample page, its size, its own noise seed on a CPU
 generator (captured/seeds.json, as diffu-generate draws it), 28 steps and guidance 2. The server's sampling defaults
 are the plugin's (guidance on every step: /edits forwards no guidance_stop). Saves each page as PNG (as returned) and
-as JPEG (quality 95, as sglang_bench.py saves, for score_sglang.py) and prints one JSON line a page.
+as JPEG (quality 95, as sglang_bench.py saves, for score_sglang.py) and prints one JSON line a page: its seconds, or
+the error it got in place of a page (the HTTP status and the reply's start, or that no reply came) and after how long.
 
     python sglang_http_bench.py URL CAPTURE_DIR OUT_DIR [PAGES] ['<extra form fields as JSON>']
 """
@@ -40,11 +41,17 @@ def main() -> None:
             **{name: str(value) for name, value in extra.items()},
         }
         began = time.time()
-        with (captured / f"page_{k}.png").open("rb") as sample:
-            reply = requests.post(f"{url}/v1/images/edits", data=form, files={"image": ("sample.png", sample, "image/png")}, timeout=1800)
+        files = {"image": ("sample.png", (captured / f"page_{k}.png").read_bytes(), "image/png")}
+        try:
+            reply = requests.post(f"{url}/v1/images/edits", data=form, files=files, timeout=1800)
+        except requests.RequestException as error:  # the server went away while it drew
+            after = round(time.time() - began, 2)
+            print(json.dumps({"page": k, "error": f"no reply: {error}"[:400], "after_seconds": after}), flush=True)
+            continue
         seconds = round(time.time() - began, 2)
         if reply.status_code != 200:
-            print(json.dumps({"page": k, "error": f"HTTP {reply.status_code}: {reply.text[:300]}"}), flush=True)
+            failed = {"page": k, "error": f"HTTP {reply.status_code}: {reply.text[:300]}", "after_seconds": seconds}
+            print(json.dumps(failed), flush=True)
             continue
         png = base64.b64decode(reply.json()["data"][0]["b64_json"])
         (out / f"page_{k}.png").write_bytes(png)

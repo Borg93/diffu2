@@ -1,0 +1,435 @@
+# SGLang Diffusion disaggregated (docs/INFERENCE.md, section 13, "Disaggregated: one encoder, several denoisers, one
+# decoder"): one encoder (the text encoder, and the VAE for the sample page), N denoisers (the DiT's 28 steps, about
+# 98 % of a page), one decoder (the VAE) and one head that takes the HTTP requests and hands each page to a free
+# denoiser. Tensors pass between the roles through Mooncake over TCP. A run points at the head's Service with
+# --sglang-url http://diffu-sglang-disagg.<namespace>.svc.cluster.local:30000 (deploy/sglang/README.md).
+# Every <...> is a value of your site. The image and the model folders are as in server.yaml's header.
+#
+# NOT APPLIED TO A CLUSTER. What is verified is this layout in Docker containers of the image on one machine with
+# one GPU (3 Dec 2026, runs/htr/sglang_image_gpu3.sh to sglang_image_gpu10.sh): the two launchers below, read out of
+# this file, each in a container named and addressed as its pod (the pods' DNS names as network names), the image's
+# user, a read-only root, no capability; diffu-run with two actors on them. See README.md, "Verified, and not".
+#
+# THE LAYOUT, AND WHY. Two workloads:
+#
+#   the front   one pod, ONE container, one GPU: the head, the encoder, the decoder and denoiser 0 as four processes
+#   denoisers   one pod a further denoiser, one GPU each (the StatefulSet's replicas: 0 or more)
+#
+# - The head and the encoder must share a filesystem. The head writes the sample page a request carries to a file
+#   and hands the encoder the file's PATH; an encoder in another pod cannot open it and every page fails with HTTP 500
+#   (FileNotFoundError in the encoder's log). SGLang takes a sample inside the request only as a form field, and its
+#   form parser refuses a field over 1 MB; a sample page is 2 to 3 MB.
+# - The encoder and the decoder are about 1 % of a page each (17 GB and 2 GB of a card). Kubernetes hands a container
+#   whole GPUs, and two containers of one pod never the same one, so as pods or containers of their own each would
+#   hold a GPU that could draw pages. As processes of one container they share one, with a denoiser beside them: that
+#   is the one-GPU layout measured on 1 Dec. With G GPUs this file draws on all G; an encoder and a decoder in pods
+#   of their own would leave G - 2.
+# - So the front alone is a whole server on one GPU, and every replica of the denoiser StatefulSet adds one GPU of
+#   drawing. Disaggregating does not make a page faster (measured: the pages are the same bytes, in the same time);
+#   it gives one address in front of every GPU, and the head hands each page to a denoiser that is free.
+#
+# Start order: any. Everything in this file may be applied at once (verified in containers: the head, the roles
+# beside it and the other denoisers started together). The head does not wait for the denoisers: it hands pages to
+# every denoiser of its list in turn, and a page handed to one that is not up yet waits for it (verified: a page
+# waited for a denoiser started 30 s after it was sent and was then drawn, the same bytes). It waits for at most
+# PAGE_TIMEOUT_SECONDS (the front's env), then fails with HTTP 500.
+#
+#   kubectl -n <namespace> apply -f deploy/sglang/disaggregated.yaml
+#   kubectl -n <namespace> rollout status statefulset/diffu-sglang-front --timeout=20m
+#   kubectl -n <namespace> logs -f diffu-sglang-front-0       # every line marked [head], [encoder], [decoder], [denoiser]
+#
+# Names. A role registers with the head under tcp://<--disagg-p2p-hostname>:<--scheduler-port> (sglang 0.5.23,
+# disaggregation/scheduler_mixin.py), and the head drops a registration whose address is not, character for
+# character, one in its URL lists (its log: "register for role=... with unknown work_endpoint=...; dropping
+# registration"). The option's default is 127.0.0.1, right on one machine only. So every role passes its own DNS
+# name, and the head's lists are built from the same names; the same name is where the other roles fetch its tensors
+# (Mooncake). Both StatefulSets sit behind headless Services, so their pods have stable names:
+# diffu-sglang-front-0.diffu-sglang-front.<namespace>.svc.cluster.local, diffu-sglang-denoiser-0.diffu-sglang-denoiser...
+# The Services publish addresses before the pods are ready (publishNotReadyAddresses): the roles join the head
+# through these names while it starts.
+#
+# Ports. The head binds its --scheduler-port 31000 and the three after it (31001-31003, where the roles send their
+# results) and serves HTTP on 30000. A role binds its --scheduler-port for its work (encoder 31110, denoisers 31120,
+# decoder 31130) and takes its --master-port for itself (31510, 31520, 31530). Mooncake opens a port of its own
+# choosing in every role: a NetworkPolicy in the namespace must let the front and the denoiser pods reach each other
+# on any port.
+#
+# Scaling the denoisers is TWO NUMBERS IN THIS FILE THAT MUST AGREE (both marked SCALING below): the denoiser
+# StatefulSet's replicas and the front's EXTRA_DENOISERS. Edit both and apply the file again. The head's list of
+# denoisers is fixed when it starts, so the changed EXTRA_DENOISERS starts the front again (a StatefulSet replaces
+# its pod when its template changes); the denoisers keep running and are handed pages again once the head is up.
+# A run that is on goes on: diffu-run waits for a server that is away and sends its pages again (verified: the front
+# stopped and started again in the middle of a run of 4 pages, none failed, the same bytes). Give the run as many
+# actors as there are denoisers in all: EXTRA_DENOISERS + 1. EXTRA_DENOISERS must not be larger than the replicas:
+# the head would hand every page in turn to a denoiser that never comes, where the page waits until
+# PAGE_TIMEOUT_SECONDS have passed and then fails.
+
+# ── the front's names: a headless Service, for the denoisers to reach the head, the encoder and the decoder ─────────
+apiVersion: v1
+kind: Service
+metadata:
+  name: diffu-sglang-front
+  namespace: <namespace>
+  labels:
+    app.kubernetes.io/name: diffu-sglang
+    app.kubernetes.io/component: front
+spec:
+  clusterIP: None
+  publishNotReadyAddresses: true  # the denoisers must reach the head before it is ready
+  selector:
+    app.kubernetes.io/name: diffu-sglang
+    app.kubernetes.io/component: front
+  ports:
+    - name: scheduler
+      port: 31000
+    - name: encoder-results
+      port: 31001
+    - name: denoiser-results
+      port: 31002
+    - name: decoder-results
+      port: 31003
+    - name: encoder-work
+      port: 31110
+    - name: denoiser-work
+      port: 31120
+    - name: decoder-work
+      port: 31130
+---
+# ── the address a run is given: --sglang-url http://diffu-sglang-disagg.<namespace>.svc.cluster.local:30000 ────────
+# One head, so the Service balances nothing: it gives the head a name that follows it across restarts. A page takes
+# about a minute before the reply comes (diffu-run waits up to 1800 s); a proxy or ingress in between must allow that.
+apiVersion: v1
+kind: Service
+metadata:
+  name: diffu-sglang-disagg
+  namespace: <namespace>
+  labels:
+    app.kubernetes.io/name: diffu-sglang
+    app.kubernetes.io/component: front
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: diffu-sglang
+    app.kubernetes.io/component: front
+  ports:
+    - name: http
+      port: 30000
+      targetPort: http
+---
+# ── the front: the head, the encoder, the decoder and denoiser 0, four processes of one container on one GPU ───────
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: diffu-sglang-front
+  namespace: <namespace>
+  labels:
+    app.kubernetes.io/name: diffu-sglang
+    app.kubernetes.io/component: front
+spec:
+  serviceName: diffu-sglang-front
+  replicas: 1  # one head: every denoiser is given its one address
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: diffu-sglang
+      app.kubernetes.io/component: front
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: diffu-sglang
+        app.kubernetes.io/component: front
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+      nodeSelector:
+        <gpu node label>: <value>  # e.g. the label your GPU nodes carry for the Blackwell cards
+      tolerations:
+        - key: nvidia.com/gpu
+          operator: Exists
+          effect: NoSchedule
+      # Short on purpose. Idle, the front ends 1 to 2 s after it is asked to stop. While a page is in flight it does
+      # not end by itself: its denoiser ends at once and its head goes on waiting for the page (measured: killed
+      # after the 120 s it was then allowed). The page is lost either way, so waiting longer buys nothing.
+      terminationGracePeriodSeconds: 30
+      containers:
+        - name: front
+          image: <registry>/diffu-sglang:<tag>
+          # The launcher, as args: the image's entrypoint (tini) stays in front of it, passes SIGTERM on and reaps
+          # what the four processes leave (a `command:` would replace it). It is the text verified in containers
+          # (runs/htr/sglang_image_gpu8.sh to sglang_image_gpu10.sh read it out of this file) with the pod's DNS
+          # names: the guide's four commands, each process's log lines marked with its role; SIGTERM sent on to the
+          # four, once; and the container ends, not zero, as soon as one of them ends by itself, so that Kubernetes
+          # starts the front whole again (verified: 2 s after its decoder was killed).
+          # The device plugin hands the container one GPU, its GPU 0: no CUDA_VISIBLE_DEVICES, --base-gpu-id 0.
+          # --input-save-path "": the head keeps a request's sample page in a temporary folder that it removes when
+          # the request ends. By default it keeps every sample it is sent, for ever (2 to 3 MB a page).
+          args:
+            - /bin/bash
+            - -c
+            - |
+              set -uo pipefail
+              DOMAIN="${POD_NAMESPACE}.svc.${CLUSTER_DOMAIN}"
+              SELF="${HOSTNAME}.diffu-sglang-front.${DOMAIN}"
+              COMMON="--model-type diffusion --model-path $MODEL_PATH --disable-autocast true"
+              COMMON="$COMMON --attention-backend sage_attn --component-attention-backends text_encoder=torch_sdpa"
+              COMMON="$COMMON --warmup-mode off"
+              # the head's list of denoisers: the front's own first (instance 0), then the StatefulSet's pods
+              urls="tcp://$SELF:31120"
+              for ((i = 0; i < EXTRA_DENOISERS; i++)); do
+                urls+=";tcp://diffu-sglang-denoiser-$i.diffu-sglang-denoiser.${DOMAIN}:31120"
+              done
+              pids=(); stopping=0
+              role() {  # role NAME ARGUMENT ...: one sglang process in the background, its log lines marked with NAME
+                local name=$1; shift
+                sglang serve $COMMON "$@" --log-level info > >(sed -u "s/^/[$name] /") 2>&1 &
+                pids+=($!)
+              }
+              trap 'stopping=1; kill -TERM "${pids[@]}" 2>/dev/null' TERM INT
+              role encoder --disagg-role encoder --disagg-instance-id 0 --disagg-server-addr "tcp://$SELF:31000" \
+                  --disagg-p2p-hostname "$SELF" --scheduler-port 31110 --master-port 31510 --num-gpus 1 --base-gpu-id 0
+              role decoder --disagg-role decoder --disagg-instance-id 0 --disagg-server-addr "tcp://$SELF:31000" \
+                  --disagg-p2p-hostname "$SELF" --scheduler-port 31130 --master-port 31530 --num-gpus 1 --base-gpu-id 0
+              role denoiser --disagg-role denoiser --disagg-instance-id 0 --disagg-server-addr "tcp://$SELF:31000" \
+                  --disagg-p2p-hostname "$SELF" --scheduler-port 31120 --master-port 31520 --num-gpus 1 --base-gpu-id 0
+              role head --disagg-role server --scheduler-port 31000 --host 0.0.0.0 --port 30000 \
+                  --output-path "" --input-save-path "" \
+                  --encoder-urls "tcp://$SELF:31110" --denoiser-urls "$urls" --decoder-urls "tcp://$SELF:31130" \
+                  --disagg-timeout "$PAGE_TIMEOUT_SECONDS"
+              wait -n "${pids[@]}"; code=$?
+              if [ $stopping = 1 ]; then echo "[front] asked to stop: the processes were sent SIGTERM"
+              else echo "[front] a process ended by itself (status $code): stopping the others"; kill -TERM "${pids[@]}" 2>/dev/null; fi
+              wait "${pids[@]}" 2>/dev/null
+              [ $stopping = 1 ] && exit 0 || exit 1
+          env:
+            - name: EXTRA_DENOISERS  # SCALING: the same number as the denoiser StatefulSet's replicas, below
+              value: "1"
+            # The seconds, counted from a page's arrival at the head, after which the head gives the page up and
+            # answers its request with an error (SGLang's --disagg-timeout). A page takes 60 s, 75 s as a pod's
+            # first; one handed to a denoiser that is still starting waits for it. Only a page whose denoiser died
+            # while drawing it runs into this (measured with 150: HTTP 500 came 150.0 s after the page was sent; the
+            # denoiser, started again, had registered 29 s after it was killed, and the pages after it came out
+            # right). diffu-run writes such a page as a failed row; a rerun into the same --out draws it. Longer than
+            # your slowest denoiser start plus two pages; the run waits 1800 s for a reply, so keep it under that.
+            - name: PAGE_TIMEOUT_SECONDS
+              value: "600"
+            - name: MODEL_PATH  # the Hub layout SGLang loads (section 13, "The two model folders")
+              value: /models/hf-<dit-name>
+            - name: POD_NAMESPACE
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.namespace
+            - name: CLUSTER_DOMAIN  # the cluster's DNS domain
+              value: cluster.local
+            # HF_HUB_OFFLINE, SGLANG_EXTERNAL_MODEL_PACKAGE, MC_FORCE_TCP, MOONCAKE_PROTOCOL (Mooncake over TCP),
+            # OMP_NUM_THREADS=8 and HOME=/tmp are the image's own (.docker/sglang.dockerfile).
+          ports:
+            - containerPort: 30000
+              name: http
+            - containerPort: 31000
+              name: scheduler
+            - containerPort: 31001
+              name: enc-results
+            - containerPort: 31002
+              name: den-results
+            - containerPort: 31003
+              name: dec-results
+            - containerPort: 31110
+              name: enc-work
+            - containerPort: 31120
+              name: den-work
+            - containerPort: 31130
+              name: dec-work
+          # /v1/models answers once the head is up. The four processes load in about a minute on the workstation
+          # (longer from a network volume); the startup probe allows 20 minutes before the pod is restarted.
+          startupProbe:
+            httpGet:
+              path: /v1/models
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 120
+          readinessProbe:
+            httpGet:
+              path: /v1/models
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 6
+          # No liveness probe: the launcher ends the container when one of its processes ends. (The head's
+          # /liveness answered every one of 307 requests in 15 ms or less while pages were drawn, should one be
+          # wanted.)
+          resources:
+            # The GPU's memory, measured: 32 GB with the four loaded, 53 GB once 2 MP pages are drawn. Host memory
+            # and CPUs are not measured: the weights (16.8 GB text encoder, 10.2 GB DiT, 0.25 GB VAE twice) pass
+            # through host memory while they load; start from 96 GiB and 16 CPUs.
+            requests:
+              cpu: "<CPUs for the front>"
+              memory: <memory for the front>
+              nvidia.com/gpu: "1"
+            limits:
+              cpu: "<CPUs for the front>"
+              memory: <memory for the front>
+              nvidia.com/gpu: "1"
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true  # every cache is below /tmp (the image's HOME): the kernels compiled at the first page
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: models
+              mountPath: /models
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+            - name: dshm
+              mountPath: /dev/shm
+      volumes:
+        - name: models
+          persistentVolumeClaim:
+            claimName: diffu-models
+            readOnly: true
+        - name: tmp  # must allow execution (an emptyDir does): the compiled kernels are loaded from it
+          emptyDir: {}
+        - name: dshm  # SGLang's worker processes and Mooncake's buffers; counts against the memory limit
+          emptyDir:
+            medium: Memory
+            sizeLimit: 16Gi
+---
+# ── the further denoisers: one a GPU ────────────────────────────────────────────────────────────────────────────────
+apiVersion: v1
+kind: Service
+metadata:
+  name: diffu-sglang-denoiser
+  namespace: <namespace>
+  labels:
+    app.kubernetes.io/name: diffu-sglang
+    app.kubernetes.io/component: denoiser
+spec:
+  clusterIP: None
+  publishNotReadyAddresses: true
+  selector:
+    app.kubernetes.io/name: diffu-sglang
+    app.kubernetes.io/component: denoiser
+  ports:
+    - name: work
+      port: 31120
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: diffu-sglang-denoiser
+  namespace: <namespace>
+  labels:
+    app.kubernetes.io/name: diffu-sglang
+    app.kubernetes.io/component: denoiser
+spec:
+  serviceName: diffu-sglang-denoiser
+  replicas: 1  # SCALING: the front's EXTRA_DENOISERS must say the same number
+  podManagementPolicy: Parallel  # the denoisers start together; they do not depend on each other
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: diffu-sglang
+      app.kubernetes.io/component: denoiser
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: diffu-sglang
+        app.kubernetes.io/component: denoiser
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+      nodeSelector:
+        <gpu node label>: <value>
+      tolerations:
+        - key: nvidia.com/gpu
+          operator: Exists
+          effect: NoSchedule
+      # Idle, a denoiser ends 1 to 3 s after it is asked to stop (exit code 143). It does not finish a page it is
+      # drawing (the front's own, sent the same signal 20 s into a page, did not).
+      terminationGracePeriodSeconds: 30
+      containers:
+        - name: sglang
+          image: <registry>/diffu-sglang:<tag>
+          # The guide's denoiser command, as args behind the image's entrypoint (tini): bash only works out the
+          # names and the instance (pod N is instance N + 1: the front's own denoiser is instance 0), then becomes
+          # the server.
+          # A role registers with the head once, when it starts; sglang 0.5.23 has no heartbeat. That needs nothing
+          # here: a head that has started again hands this denoiser pages by its address all the same (verified in
+          # containers: the front started again beside a denoiser that kept running, 4 pages, 2 drawn by each, the
+          # same bytes), and a denoiser that has started again registers again (verified: 30 s).
+          args:
+            - /bin/bash
+            - -c
+            - |
+              set -euo pipefail
+              DOMAIN="${POD_NAMESPACE}.svc.${CLUSTER_DOMAIN}"
+              exec sglang serve \
+                --model-type diffusion --model-path "$MODEL_PATH" --disable-autocast true \
+                --attention-backend sage_attn --component-attention-backends text_encoder=torch_sdpa --warmup-mode off \
+                --disagg-role denoiser --disagg-instance-id "$(( ${HOSTNAME##*-} + 1 ))" \
+                --disagg-server-addr "tcp://diffu-sglang-front-0.diffu-sglang-front.${DOMAIN}:31000" \
+                --disagg-p2p-hostname "${HOSTNAME}.diffu-sglang-denoiser.${DOMAIN}" \
+                --scheduler-port 31120 --master-port 31520 --num-gpus 1 --base-gpu-id 0 --log-level info
+          env:
+            - name: MODEL_PATH
+              value: /models/hf-<dit-name>
+            - name: POD_NAMESPACE
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.namespace
+            - name: CLUSTER_DOMAIN
+              value: cluster.local
+          ports:
+            - containerPort: 31120
+              name: work
+          # A role has no HTTP endpoint. The probes check that its work port is bound; whether SGLang binds it before
+          # or after the model is loaded is not verified, so "Role DENOISER ready" in the log is the real signal.
+          startupProbe:
+            tcpSocket:
+              port: work
+            periodSeconds: 10
+            failureThreshold: 90
+          readinessProbe:
+            tcpSocket:
+              port: work
+            periodSeconds: 10
+          resources:
+            # About 12 GB of the GPU when loaded and up to 35 GB once it has drawn 2 MP pages (measured). Host memory
+            # not measured: the 10.2 GB DiT passes through it; start from 32 GiB and 8 CPUs.
+            requests:
+              cpu: "<CPUs per denoiser>"
+              memory: <memory per denoiser>
+              nvidia.com/gpu: "1"
+            limits:
+              cpu: "<CPUs per denoiser>"
+              memory: <memory per denoiser>
+              nvidia.com/gpu: "1"
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: models
+              mountPath: /models
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+            - name: dshm
+              mountPath: /dev/shm
+      volumes:
+        - name: models
+          persistentVolumeClaim:
+            claimName: diffu-models
+            readOnly: true
+        - name: tmp
+          emptyDir: {}
+        - name: dshm
+          emptyDir:
+            medium: Memory
+            sizeLimit: 16Gi
