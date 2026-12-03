@@ -15,7 +15,8 @@ read here (``region_crops.jsonl``, its build's record ``region_crops.json`` besi
 Each row of the manifest gives the cache entry it names its crops: written under ``--out`` by the same file name, its
 target's latents and its prompt's embeddings (if the cache holds them) copied from the first cache as they are, its
 whole sample left out (kept with ``--keep-sample``: the sample above the page for its paper and look, a crop over
-each region for its hand), and each crop encoded by the VAE of the model directory the first cache was made with (or
+each region for its hand; with ``--paper-sample`` kept with its writing taken out, :func:`diffu_moss.paper.paper_only`
+of the sample decoded by the VAE, so the hand can come from the crops alone), and each crop encoded by the VAE of the model directory the first cache was made with (or
 ``--model``'s) as the cache encodes a reference (:func:`diffu_moss.latents.encode_latents` of
 :func:`diffu_moss.latents.image_pixels`), stored as ``region_crop_0``, ``region_crop_1``, ... in the row's order, in
 bfloat16. The entry records its crops in that order (:class:`diffu_moss.train.cache.CachedRegionCrop`: their source and
@@ -43,7 +44,8 @@ from safetensors import safe_open
 from safetensors.torch import load_file, save_file
 from torch import Tensor
 
-from diffu_moss.latents import encode_latents, image_pixels
+from diffu_moss.latents import decode_latents, encode_latents, image_pixels
+from diffu_moss.paper import paper_only
 from diffu_moss.train.cache import (
     CACHE_DTYPE,
     ENTRIES,
@@ -122,7 +124,7 @@ def read_region_crops(manifest: Path) -> list[RegionCropRow]:
 class RegionCropCacheSettings(BaseModel):
     """Where a cache of region crops is encoded, which share of its rows this run encodes (``shard`` of ``shards``:
     the places ``shard``, ``shard + shards``, ...; one shard is every row) and whether each entry keeps its whole
-    sample beside its crops (``keep_sample``)."""
+    sample beside its crops (``keep_sample``), with its writing taken out (``paper_sample``)."""
 
     model_config = ConfigDict(frozen=True)
 
@@ -130,11 +132,14 @@ class RegionCropCacheSettings(BaseModel):
     shard: int = Field(default=0, ge=0)
     shards: int = Field(default=1, ge=1)
     keep_sample: bool = False
+    paper_sample: bool = False
 
     @model_validator(mode="after")
-    def _shard_within_shards(self) -> Self:
+    def _shard_and_sample_agree(self) -> Self:
         if self.shard >= self.shards:
             raise ValueError(f"shard {self.shard} is not one of the {self.shards} shards (0 to {self.shards - 1})")
+        if self.paper_sample and not self.keep_sample:
+            raise ValueError("a sample's paper is kept with the sample: --paper-sample needs --keep-sample")
         return self
 
 
@@ -158,14 +163,18 @@ def region_crop_entry(
     crops: Path,
     *,
     keep_sample: bool = False,
+    paper_sample: bool = False,
 ) -> tuple[CacheEntry, dict[str, Tensor]]:
     """``entry`` of ``cache`` given ``row``'s crops (their images under ``crops``, the manifest's directory) in place
-    of its sample, or beside it with ``keep_sample``: its entry and its tensors (in
+    of its sample, or beside it with ``keep_sample`` (its writing taken out with ``paper_sample``): its entry and its tensors (in
     :data:`diffu_moss.train.cache.CACHE_DTYPE`, on the CPU), its target's latents, prompt embeddings and kept sample
     those of ``cache`` as they are."""
     written = load_file(str(cache / entry.file))
     kept = ("target", "prompt_embeds", "reference") if keep_sample else ("target", "prompt_embeds")
     tensors = {name: written[name] for name in kept if name in written}
+    if paper_sample and "reference" in tensors:
+        sample = tensors["reference"].to(pipe.vae.device)
+        tensors["reference"] = encode_latents(pipe.vae, paper_only(decode_latents(pipe.vae, sample)))
     for index, crop in enumerate(row.crops):
         tensors[region_crop_tensor(index)] = crop_latents(pipe, crops / crop.file, crop.size)
     sample_size = entry.reference_size if "reference" in tensors else None
@@ -212,7 +221,13 @@ def write_region_crop_cache(
                 lined.append(CacheEntry.model_validate_json(done.metadata()["entry"]))
             continue
         entry, tensors = region_crop_entry(
-            pipe, cache, entries[row.entry], row, crops.parent, keep_sample=settings.keep_sample
+            pipe,
+            cache,
+            entries[row.entry],
+            row,
+            crops.parent,
+            keep_sample=settings.keep_sample,
+            paper_sample=settings.paper_sample,
         )
         partial = out / f"{row.entry}.partial"
         save_file(tensors, str(partial), metadata={"entry": entry.model_dump_json()})
@@ -231,6 +246,7 @@ def write_region_crop_cache(
         region_crops=sum(len(row.crops) for row in rows),
         skipped=build.skipped,
         sample_kept=settings.keep_sample,
+        sample_paper_only=settings.paper_sample,
     )
     record = source.model_copy(
         update={"entries": {form: forms[form] for form in source.entries}, "region_crops": origin}
@@ -271,10 +287,19 @@ def main(
             "a crop over each region for its hand"
         ),
     ] = False,
+    paper_sample: Annotated[
+        bool,
+        typer.Option(
+            help="with --keep-sample: take the writing out of the kept sample, so it gives the paper and the crops "
+            "alone give the hand"
+        ),
+    ] = False,
 ) -> None:
     """Cache region crops in place of whole samples: each entry's crops encoded, its latents and prompt as cached."""
     try:
-        settings = RegionCropCacheSettings(device=device, shard=shard, shards=shards, keep_sample=keep_sample)
+        settings = RegionCropCacheSettings(
+            device=device, shard=shard, shards=shards, keep_sample=keep_sample, paper_sample=paper_sample
+        )
         record = write_region_crop_cache(cache, crops, out, settings, model=model)
     except ValueError as error:  # the arguments' fault: a finished cache, a manifest of another cache, ...
         raise typer.BadParameter(str(error)) from error

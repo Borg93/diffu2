@@ -11,7 +11,8 @@ import pytest
 import torch
 from PIL import Image
 
-from diffu_moss.latents import encode_latents, image_pixels
+from diffu_moss.latents import decode_latents, encode_latents, image_pixels
+from diffu_moss.paper import paper_only
 from diffu_moss.train.cache import CACHE_DTYPE, ENTRIES, encoder_pipeline, load_sample, read_entries, read_record
 from diffu_moss.train.full import FullSettings
 from diffu_moss.train.loop import TrainSettings, flow_matching_loss, train
@@ -145,6 +146,34 @@ def test_region_crop_cache_keeping_the_sample_holds_it_as_the_first_cache_did_be
         assert entry.reference_size == firsts[entry.file].reference_size
         assert entry.region_crops == crops_only[entry.file].region_crops
         assert all(torch.equal(a, b) for a, b in zip(kept.region_crops, lone.region_crops, strict=True))
+
+
+def test_region_crop_cache_with_a_paper_sample_holds_the_kept_sample_with_its_writing_taken_out(
+    tiny_moss: Path, tiny_pair_cache: Path, crop_manifest: Path, kept_cache: Path, tmp_path: Path
+) -> None:
+    vae = encoder_pipeline(tiny_moss, "cpu", ("vae",)).vae
+    out = tmp_path / "cache"
+
+    record = write_region_crop_cache(
+        tiny_pair_cache,
+        crop_manifest,
+        out,
+        RegionCropCacheSettings(device="cpu", keep_sample=True, paper_sample=True),
+    )
+
+    assert record is not None and record.region_crops is not None and record.region_crops.sample_paper_only
+    kept = {entry.file: entry for entry in read_entries(kept_cache)}
+    for entry in read_entries(out):
+        whole = load_sample(kept_cache, kept[entry.file], "cpu").reference
+        paper = load_sample(out, entry, "cpu").reference
+        assert whole is not None and paper is not None and entry.reference_size == kept[entry.file].reference_size
+        expected = encode_latents(vae, paper_only(decode_latents(vae, whole))).to(CACHE_DTYPE)
+        assert torch.equal(paper, expected) and not torch.equal(paper, whole)
+
+
+def test_a_paper_sample_is_refused_without_the_kept_sample() -> None:
+    with pytest.raises(ValueError, match="--paper-sample needs --keep-sample"):
+        RegionCropCacheSettings(device="cpu", paper_sample=True)
 
 
 def test_flow_matching_loss_reads_a_kept_sample_beside_the_region_crops(tiny_moss_dit: Path, kept_cache: Path) -> None:

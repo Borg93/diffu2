@@ -63,7 +63,8 @@ class RegionCropOrigin(BaseModel):
     latents and prompts it holds (``cache``), the manifest of region crops it encoded (``crops``), where its crops lie
     (``place``), how many it holds, how many of the first cache's entries its manifest's builder left out, by
     reason, and whether its entries keep their whole sample beside the crops (``sample_kept``: the page's paper and
-    look from the sample, each region's hand from its crop)."""
+    look from the sample, each region's hand from its crop), and whether that sample's writing was taken out
+    (``sample_paper_only``)."""
 
     model_config = ConfigDict(frozen=True)
 
@@ -73,6 +74,7 @@ class RegionCropOrigin(BaseModel):
     region_crops: int
     skipped: dict[str, int]
     sample_kept: bool = Field(default=False, exclude_if=lambda kept: not kept)
+    sample_paper_only: bool = Field(default=False, exclude_if=lambda paper: not paper)
 
 
 class CacheRecord(JsonRecord):
