@@ -2,7 +2,9 @@
 
 SGLang Diffusion's MOSS-Image (sglang 0.5.23, sgl-project/sglang#44325) drawing from a reference image, the sample
 page, as our own pipeline (`diffu_moss`) does. An out-of-tree plugin: SGLang imports it in every process it starts
-when `SGLANG_EXTERNAL_MODEL_PACKAGE=diffu_sglang_moss` is set, and nothing of SGLang is patched or copied.
+when `SGLANG_EXTERNAL_MODEL_PACKAGE=diffu_sglang_moss` is set. Nothing of SGLang's source is patched or copied; one
+thing of it is replaced in the running process, three Triton kernels by twins made from SGLang's own functions
+(`norms.py`).
 
 - `dit.py`: `DiffuMOSSImageTransformer`, SGLang's `MOSSImageTransformer` whose forward also takes
   `reference_latents`: each reference's tokens after the prompt's, on the rotary reference axis at `k + 1`, modulated
@@ -16,6 +18,13 @@ when `SGLANG_EXTERNAL_MODEL_PACKAGE=diffu_sglang_moss` is set, and nothing of SG
   request through the plugin's joint blocks. The input is quantized by plain ops, run as a small compiled function on
   a GPU; on CPU MXFP8 is emulated as `diffu_moss.mxfp8` does (SGLang draws bit for bit what our pipeline draws with
   `quantize_linears(transformer, DIT_LINEARS)`).
+- `norms.py`: SGLang's three fused RMSNorm kernels of the DiT compiled once, not once a page size
+  (`DIFFU_SGLANG_COMPILE_NORMS_ONCE`, `1` by default; `0` leaves SGLang's). SGLang compiles them with the number of
+  rows as a constant, and the rows are a page's tokens: every page whose prompt length or size the kernel cache has
+  not seen compiles them again in its first step, about 2 s a page, and a labelled run's pages are nearly all such
+  pages. The twins are the same functions jitted with the rows passed at launch: the same bits and the same launch
+  time on 40 shapes (`runs/htr/moss_bench/norm_twins_check.py`), 4 kernels compiled where SGLang's compiled 40.
+  `DiffuMOSSImageTransformer` puts them in place after loading.
 - `denoising.py`: the denoising stage with our guidance stop: a request's `guidance_stop` (1 by default) runs the
   conditional pass alone after that fraction of the steps and takes its prediction as it is, as our pipeline's guider
   (`stop`) does; not SGLang's `cfg_gate_step`, which reuses the last guidance difference.

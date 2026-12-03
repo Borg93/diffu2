@@ -35,6 +35,7 @@ from sglang.multimodal_gen.runtime.models.dits.moss_image import (
 from sglang.multimodal_gen.runtime.utils.logging_utils import init_logger
 from torch import Tensor
 
+from diffu_sglang_moss.norms import compile_norms_once
 from diffu_sglang_moss.precision import DitPrecision, QuantizedLinear, dit_precision, quantize_projections
 from diffu_sglang_moss.reference import ReferencePlace
 
@@ -145,7 +146,9 @@ class DiffuMOSSImageTransformer(MOSSImageTransformer):
     After its weights are loaded (``post_load_weights``) its joint-block projections compute in the precision
     ``DIFFU_SGLANG_DIT_PRECISION`` names (:mod:`diffu_sglang_moss.precision`): bfloat16 by default, or MXFP8. A
     quantized DiT runs every request through the plugin's joint blocks (SGLang's ``_Block.forward`` reads its
-    projections' ``weight``, which a quantized one does not have), whose ops are SGLang's.
+    projections' ``weight``, which a quantized one does not have), whose ops are SGLang's. Before that, SGLang's
+    fused norm kernels are put in the form that is compiled once for every page size
+    (:mod:`diffu_sglang_moss.norms`), unless ``DIFFU_SGLANG_COMPILE_NORMS_ONCE=0``.
 
     Raises:
         ValueError: From ``forward``, if a reference is not latents like the drawn image's (as many channels, one row
@@ -153,7 +156,9 @@ class DiffuMOSSImageTransformer(MOSSImageTransformer):
         NotImplementedError: From ``forward``, if references are given (or the DiT is quantized) under sequence
             parallelism.
         ValueError: From ``post_load_weights``, if ``DIFFU_SGLANG_DIT_PRECISION`` names no precision or the
-            projections or the GPU do not fit it.
+            projections or the GPU do not fit it, or if ``DIFFU_SGLANG_COMPILE_NORMS_ONCE`` is neither 0 nor 1.
+        RuntimeError: From ``post_load_weights``, if this SGLang's norm kernels are not the ones the compile-once
+            form was written for (the message names the kernel, and the setting that runs SGLang's own).
     """
 
     def __init__(self, *args: object, **kwargs: object) -> None:
@@ -161,9 +166,12 @@ class DiffuMOSSImageTransformer(MOSSImageTransformer):
         self.projection_precision = DitPrecision.BF16
 
     def post_load_weights(self) -> None:
-        """SGLang's fix-ups after loading, then the joint-block projections swapped for the precision
-        ``DIFFU_SGLANG_DIT_PRECISION`` names (none for bfloat16)."""
+        """SGLang's fix-ups after loading, its fused norm kernels put in the form compiled once
+        (:func:`diffu_sglang_moss.norms.compile_norms_once`), then the joint-block projections swapped for the
+        precision ``DIFFU_SGLANG_DIT_PRECISION`` names (none for bfloat16)."""
         super().post_load_weights()
+        if compile_norms_once():
+            logger.info("SGLang's fused norm kernels take a page's number of tokens when launched: compiled once")
         precision = dit_precision()
         swapped = quantize_projections(self, precision)
         self.projection_precision = precision

@@ -4,7 +4,12 @@ both pipelines' default guidance; and a model whose DiT takes no reference is re
 SGLang's fused helpers each part of the tokens with one modulation row a sample; with our guidance stop SGLang draws
 what our pipeline draws with it. The DiT's projection precision (``DIFFU_SGLANG_DIT_PRECISION``): at ``bf16`` the
 image is the same bit for bit; in MXFP8 every joint-block projection is swapped and SGLang draws what our pipeline
-draws with its own MXFP8; an unknown precision is refused.
+draws with its own MXFP8; an unknown precision is refused. SGLang's row-compiled norm kernels
+(``DIFFU_SGLANG_COMPILE_NORMS_ONCE``): by default three twins stand in their place, the same functions with the
+number of rows (and the sequence length) no longer compile-time constants; at ``0`` SGLang's kernels stay and the
+image is the same bit for bit; another value is refused, and so is an SGLang whose kernels are not the ones the twins
+were written for. (On CPU SGLang never launches the kernels: that the twins compute SGLang's bits and that the pages
+keep their bytes is measured on a GPU, runs/htr/moss_bench/norm_twins_check.py and docs/INFERENCE.md, section 13.)
 
 SGLang runs in its own environment (packages/sglang_moss/README.md): ``DIFFU_SGLANG_PYTHON`` names its interpreter,
 which runs ``sglang_draw.py`` with this checkout's plugin first on its path. Without it these tests skip.
@@ -232,3 +237,100 @@ def test_an_unknown_precision_is_refused(tiny_moss_reference_above: Path, tmp_pa
 
     assert drawn.returncode != 0
     assert "DIFFU_SGLANG_DIT_PRECISION='int4'" in drawn.stdout + drawn.stderr
+
+
+COMPILE_NORMS_ONCE = "DIFFU_SGLANG_COMPILE_NORMS_ONCE"
+ROW_ARGUMENTS = {"_ordered_norm_kernel": ["M"], "_norm_modulate_kernel": ["M", "SEQ"], "_norm_rope_kernel": ["M"]}
+KERNELS = """
+import json
+import sys
+from sglang.kernels.ops.diffusion.norm import rmsnorm_cast_before_weight_bitexact as sglang_norms
+from diffu_sglang_moss import norms
+
+names = list(norms.ROW_ARGUMENTS)
+before = {name: getattr(sglang_norms, name) for name in names}
+if "other-sglang" in sys.argv:  # a kernel that has no SEQ where the modulated one is expected
+    sglang_norms._norm_modulate_kernel = before["_norm_rope_kernel"]
+try:
+    in_place = norms.compile_norms_once()
+except (ValueError, RuntimeError) as error:
+    print(json.dumps({"refused": type(error).__name__, "message": str(error)}))
+    raise SystemExit(0)
+after = {name: getattr(sglang_norms, name) for name in names}
+again = norms.compile_norms_once()
+print(json.dumps({
+    "in_place": in_place,
+    "replaced": [name for name in names if after[name] is not before[name]],
+    "constants_before": {name: [p.name for p in before[name].params if p.is_constexpr] for name in names},
+    "constants": {name: [p.name for p in after[name].params if p.is_constexpr] for name in names},
+    "never_specialized": {name: [p.name for p in after[name].params if p.do_not_specialize] for name in names},
+    "same_source": all(after[name].src == before[name].src for name in names),
+    "same_function_code": all(after[name].fn.__code__ is before[name].fn.__code__ for name in names),
+    "kept_when_asked_again": again == in_place and all(getattr(sglang_norms, name) is after[name] for name in names),
+}))
+"""
+
+
+def _kernels(tmp_path: Path, compile_once: str | None, *arguments: str) -> dict[str, object]:
+    """What ``compile_norms_once`` leaves of SGLang's three row-compiled norm kernels, in SGLang's environment with
+    ``DIFFU_SGLANG_COMPILE_NORMS_ONCE`` at ``compile_once`` (unset for ``None``)."""
+    env = {**os.environ, "CUDA_VISIBLE_DEVICES": "", "PYTHONPATH": str(PLUGIN), "HF_HUB_OFFLINE": "1"}
+    env.pop(COMPILE_NORMS_ONCE, None)
+    if compile_once is not None:
+        env[COMPILE_NORMS_ONCE] = compile_once
+    command = [str(SGLANG_PYTHON), "-c", KERNELS, *arguments]
+    ran = subprocess.run(command, env=env, cwd=tmp_path, capture_output=True, text=True, timeout=300, check=False)
+    assert ran.returncode == 0, ran.stdout[-4000:] + ran.stderr[-4000:]
+    return json.loads(ran.stdout.strip().split("\n")[-1])
+
+
+@pytest.mark.parametrize("compile_once", [None, "", "1"], ids=["unset", "empty", "1"])
+def test_the_norm_kernels_twins_take_the_rows_at_launch(tmp_path: Path, compile_once: str | None) -> None:
+    kernels = _kernels(tmp_path, compile_once)
+
+    assert kernels["in_place"] is True
+    assert kernels["replaced"] == list(ROW_ARGUMENTS)
+    for name, launch_time in ROW_ARGUMENTS.items():
+        assert set(launch_time) <= set(kernels["constants_before"][name])
+        assert kernels["constants"][name] == [c for c in kernels["constants_before"][name] if c not in launch_time]
+        assert kernels["never_specialized"][name] == launch_time
+    assert kernels["same_source"] and kernels["same_function_code"]  # SGLang's functions, nothing copied
+    assert kernels["kept_when_asked_again"]
+
+
+def test_compile_norms_once_at_0_leaves_sglangs_kernels(tmp_path: Path) -> None:
+    kernels = _kernels(tmp_path, "0")
+
+    assert kernels["in_place"] is False
+    assert kernels["replaced"] == []
+    assert kernels["constants"] == kernels["constants_before"]
+
+
+def test_another_compile_norms_once_value_is_refused(tmp_path: Path) -> None:
+    kernels = _kernels(tmp_path, "yes")
+
+    assert kernels["refused"] == "ValueError"
+    assert "DIFFU_SGLANG_COMPILE_NORMS_ONCE='yes'" in kernels["message"]
+
+
+def test_an_sglang_with_other_norm_kernels_is_refused_by_the_kernels_name(tmp_path: Path) -> None:
+    kernels = _kernels(tmp_path, "1", "other-sglang")
+
+    assert kernels["refused"] == "RuntimeError"
+    assert "_norm_modulate_kernel" in kernels["message"]
+    assert "DIFFU_SGLANG_COMPILE_NORMS_ONCE=0" in kernels["message"]  # the way to run this SGLang as it is
+
+
+@pytest.mark.parametrize(("compile_once", "says_once"), [("1", True), ("0", False)], ids=["twins", "sglangs-kernels"])
+def test_with_and_without_the_twins_sglang_draws_bit_for_bit_what_our_pipeline_draws(
+    tiny_moss_reference_above: Path, tmp_path: Path, compile_once: str, says_once: bool
+) -> None:
+    export_hf(tiny_moss_reference_above, tmp_path / "hf")
+    sample = _sample(tmp_path / "sample.png")
+    ours = _ours(tiny_moss_reference_above, sample)
+
+    drawn = _sglang(tmp_path / "hf", sample, tmp_path, env_extra={COMPILE_NORMS_ONCE: compile_once})
+
+    assert drawn.returncode == 0, drawn.stdout[-4000:] + drawn.stderr[-4000:]
+    assert ("compiled once" in drawn.stdout + drawn.stderr) is says_once
+    np.testing.assert_array_equal(np.load(tmp_path / "sglang.npy"), ours)
