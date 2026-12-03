@@ -143,6 +143,9 @@ def export_hf(source: Path, out: Path, *, base: Path | None = None, copy: bool =
         _place(dit / name, transformer / name, copy=copy)
     if ROPE_BANDS not in weight_map:
         save_file({ROPE_BANDS: rope_bands(config)}, str(transformer / ROPE_SHARD), metadata={"format": "pt"})
+        # safetensors writes a file for its owner alone: readable as the folder's other files are, so that a server
+        # under another user (a container's) loads it
+        (transformer / ROPE_SHARD).chmod((out / "model_index.json").stat().st_mode & 0o777)
         weight_map = {**weight_map, ROPE_BANDS: ROPE_SHARD}
     shards = {"metadata": {}, "weight_map": dict(sorted(weight_map.items()))}
     (transformer / WEIGHTS_INDEX).write_text(f"{json.dumps(shards, indent=2)}\n", encoding="utf-8")

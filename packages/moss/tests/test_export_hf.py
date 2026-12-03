@@ -53,6 +53,18 @@ def test_export_writes_the_official_layout_with_the_dit_and_the_official_rope_ba
     assert "rope.bands" in tensors and torch.equal(tensors["rope.bands"], rope_bands(config))
 
 
+def test_export_writes_the_rope_shard_readable_as_the_folders_other_files(
+    tiny_moss_reference: Path, tmp_path: Path
+) -> None:
+    """safetensors writes a file for its owner alone; a server under another user (a container's) must read it."""
+    out = tmp_path / "hf"
+
+    export_hf(tiny_moss_reference, out, copy=False)
+
+    shard = out / "transformer" / "diffusion_pytorch_model-rope.safetensors"
+    assert shard.stat().st_mode & 0o777 == (out / "model_index.json").stat().st_mode & 0o777
+
+
 def test_rope_bands_at_moss_images_width_are_the_official_checkpoints() -> None:
     official = json.loads(OFFICIAL_BANDS.read_text(encoding="utf-8"))
 
