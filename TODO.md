@@ -60,8 +60,10 @@ done before, with its measurements, is in git history (`git log -p -- TODO.md`).
       different hands, which need training pairs built for it (no real page gives them).
 - [ ] **Where the Space's path loses the hand (30 Nov; Leonardo, `hand_eval/space_real`):** the Space's prompt, its
       sample cut, both, and a template, one at a time on the held-out windows. Result (3 Dec): the prompt and the
-      sample cut keep the hand on real pages; the template loses it. Left: round 2 (66029381: the sample at the page's
-      pitch, line slots as tall as the sample's, the template's words in a real layout), then fix that.
+      sample cut keep the hand on real pages; the template loses it, by its layout (round 2: the template's words in
+      a real window follow the hand; the sample's size and the slots' height change nothing). Left: is it whole
+      pages (their training samples are another page of the volume, not certainly the scribe's)? Draw held-out whole
+      pages from a same-scribe page, and a template drawn as windows; then train whole pages on same-scribe samples.
 - [ ] A faint sample's ink is beyond the model's range: from the 1687 sample (ink L 48.7) the model itself draws L 17-21
       at every guidance that writes, and at guidance 1 no line is readable. No student of this model can follow it:
       the model itself has to learn it.
