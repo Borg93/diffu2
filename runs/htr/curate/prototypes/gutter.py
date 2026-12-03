@@ -7,6 +7,7 @@ import numpy as np, torch, torch.nn.functional as F
 from PIL import Image, ImageDraw, ImageFont
 from transformers import AutoModel
 Image.MAX_IMAGE_PIXELS = None
+def split_rows(text): return text.split("\n")[:-1] if text.endswith("\n") or not text else text.split("\n")  # split at "\n" alone, not splitlines: a label may hold U+0085 or U+2028
 NS = {"a": "http://www.loc.gov/standards/alto/ns-v4#"}
 GT = Path.home() / "Desktop/data/GT-Lejonet_HTR_202602"
 OUT = Path(sys.argv[1]); OUT.mkdir(parents=True, exist_ok=True)
@@ -14,7 +15,7 @@ FONT = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", 14)
 random.seed(0)
 M, R = [], []
 for sp in ("train", "dev", "test"):
-    M += [json.loads(l) for l in open(f"data/htr/nemotron_parse_pages.{sp}.meta.jsonl")]; R += open(f"data/htr/nemotron_parse_pages.{sp}.jsonl").read().splitlines()
+    M += [json.loads(l) for l in open(f"data/htr/nemotron_parse_pages.{sp}.meta.jsonl")]; R += split_rows(open(f"data/htr/nemotron_parse_pages.{sp}.jsonl").read())
 key = lambda m: (m["collection"], m["volume"], m["scan"])
 by = collections.defaultdict(dict)
 for i, m in enumerate(M): by[key(m)][m["side"]] = i

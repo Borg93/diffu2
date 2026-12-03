@@ -11,6 +11,7 @@ from itertools import combinations
 import numpy as np
 from rapidfuzz.distance import Levenshtein
 
+def split_rows(text): return text.split("\n")[:-1] if text.endswith("\n") or not text else text.split("\n")  # split at "\n" alone, not splitlines: a label may hold U+0085 or U+2028
 BLOCK = re.compile(r"<x_([0-9.]+)><y_([0-9.]+)>(.*?)<x_([0-9.]+)><y_([0-9.]+)><class_([A-Za-z-]+)>", re.DOTALL)
 def blocks(answer): return [((float(a), float(b), float(c), float(d)), " ".join(t.split()), k) for a, b, t, c, d, k in BLOCK.findall(answer)]
 def iou(p, q):
@@ -19,7 +20,7 @@ def iou(p, q):
 
 folder = sys.argv[1] if len(sys.argv) > 1 else "test_read_more_norepeat10"
 reads = {r["id"]: r for r in map(json.loads, open(f"runs/htr/nemotron_parse/{folder}/pages.jsonl", encoding="utf-8"))}
-rows = open("data/htr/nemotron_parse_pages.test.jsonl", encoding="utf-8").read().splitlines()
+rows = split_rows(open("data/htr/nemotron_parse_pages.test.jsonl", encoding="utf-8").read())
 metas = [json.loads(l) for l in open("data/htr/nemotron_parse_pages.test.meta.jsonl", encoding="utf-8")]
 truth = {m["id"]: blocks(json.loads(rows[i])["messages"][1]["content"]) for i, m in enumerate(metas) if m["id"] in reads}
 n_truth = n_read = found = found75 = same_class = 0; ious, taus, cers, one, counts = [], [], [0, 0], 0, 0

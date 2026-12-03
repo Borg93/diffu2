@@ -13,6 +13,7 @@ from pathlib import Path
 from transformers import AutoTokenizer
 
 tok = AutoTokenizer.from_pretrained("/mnt/scratch/gabriel/htr/serve/parse-more", trust_remote_code=True)
+def split_rows(text): return text.split("\n")[:-1] if text.endswith("\n") or not text else text.split("\n")  # split at "\n" alone, not splitlines: a label may hold U+0085 or U+2028
 def ids(text): return tok(text, add_special_tokens=False)["input_ids"]
 def rows(path): return [json.loads(l) for l in open(path, encoding="utf-8")]
 def first_hit(tokens, lo, hi, count):
@@ -28,7 +29,7 @@ loops, good = [], []
 for path, cap in (("runs/htr/nemotron_parse/test_read_vllm_base/pages.jsonl", 8744), (sys.argv[1] if len(sys.argv) > 1 else "", 3000), ("runs/htr/nemotron_parse/test_read/pages.jsonl", 4000)):
     if path and Path(path).exists():
         for r in rows(path): (loops if r["tokens"] >= cap - 1 else good).append(ids(r["raw"]))
-truth = open("data/htr/nemotron_parse_pages.jsonl", encoding="utf-8").read().splitlines() if Path("data/htr/nemotron_parse_pages.jsonl").exists() else []
+truth = split_rows(open("data/htr/nemotron_parse_pages.jsonl", encoding="utf-8").read()) if Path("data/htr/nemotron_parse_pages.jsonl").exists() else []
 random.Random(0).shuffle(truth)
 good += [ids(json.loads(l)["messages"][1]["content"]) for l in truth[:4000]]
 print(len(loops), "looping readings;", len(good), "good pages (", min(4000, len(truth)), "of them ground-truth targets )", flush=True)

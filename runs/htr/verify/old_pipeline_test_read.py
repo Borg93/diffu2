@@ -71,6 +71,11 @@ PIPELINE = """steps:
 """
 
 
+def split_rows(text: str) -> list[str]:
+    """The rows of a JSON-lines text, split at "\\n" alone (not splitlines: a label may hold U+0085 or U+2028)."""
+    return text.split("\n")[:-1] if text.endswith("\n") or not text else text.split("\n")
+
+
 def text(answer: str) -> str:
     return " ".join(TABLE.sub(" ", LAYOUT.sub("\n", answer)).replace("#", " ").split())
 
@@ -80,7 +85,7 @@ if __name__ == "__main__":
     if what == "prepare":
         limit = int(sys.argv[3]) if len(sys.argv) > 3 else None
         wanted = sorted(json.loads(line)["id"] for shard in (0, 1) for line in open(f"runs/htr/uocr2/test_read/shard{shard}.jsonl", encoding="utf-8"))[:limit]
-        rows = open("data/htr/nemotron_parse_pages.test.jsonl", encoding="utf-8").read().splitlines()
+        rows = split_rows(open("data/htr/nemotron_parse_pages.test.jsonl", encoding="utf-8").read())
         metas = [json.loads(line) for line in open("data/htr/nemotron_parse_pages.test.meta.jsonl", encoding="utf-8")]
         index = {meta["id"]: i for i, meta in enumerate(metas)}
         (out / "images").mkdir(parents=True, exist_ok=True)

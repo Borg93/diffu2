@@ -9,6 +9,7 @@ from concurrent.futures import ThreadPoolExecutor
 import lance, numpy as np, pyarrow.parquet as pq
 from PIL import Image
 Image.MAX_IMAGE_PIXELS = None; S = "/mnt/scratch/gabriel"; W = "/mnt/work/gabriel"; rng = random.Random(0)
+def split_rows(text): return text.split("\n")[:-1] if text.endswith("\n") or not text else text.split("\n")  # split at "\n" alone, not splitlines: a label may hold U+0085 or U+2028
 def say(ok, what): print(("OK      " if ok else "PROBLEM ") + what, flush=True)
 def decodes(path):
     try:
@@ -37,7 +38,7 @@ say(not bad, f"{len(files)} safetensors files under models/: header parses and t
 
 # 3. the page sets: lines, JSON, images present, a sample decodes
 def page_set(stem, want, sample=4000):
-    rows = open(stem + ".jsonl", encoding="utf-8").read().splitlines(); metas = open(stem + ".meta.jsonl", encoding="utf-8").read().splitlines()
+    rows = split_rows(open(stem + ".jsonl", encoding="utf-8").read()); metas = split_rows(open(stem + ".meta.jsonl", encoding="utf-8").read())
     try: images = [json.loads(r)["images"][0] for r in rows]; [json.loads(x) for x in metas[:: max(1, len(metas) // 20000)]]; parsed = True
     except Exception: images = []; parsed = False
     with ThreadPoolExecutor(32) as pool:
