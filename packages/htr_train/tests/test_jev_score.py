@@ -4,9 +4,11 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import typer
 from PIL import Image
+from typer.testing import CliRunner
 
-from diffu_htr_train.jev.score import HEIGHT, Line, alto_lines, line_crop, match_score, scan_score
+from diffu_htr_train.jev.score import HEIGHT, Line, alto_lines, line_crop, main, match_score, scan_score
 
 ALTO_FILE = """<?xml version="1.0" encoding="UTF-8"?>
 <alto xmlns="http://www.loc.gov/standards/alto/ns-v4#"><Layout><Page WIDTH="400" HEIGHT="300"><PrintSpace>
@@ -57,3 +59,16 @@ def test_match_score_is_the_probability_of_the_match_logit() -> None:
     assert match_score(0.0, 0.0) == 0.5
     assert match_score(2.0, -2.0) < 0.02
     assert match_score(-2.0, 2.0) > 0.98
+
+
+def test_the_model_must_be_named_there_is_no_default(tmp_path: Path) -> None:
+    pairs = tmp_path / "pairs.tsv"
+    pairs.write_text("scan.jpg\tscan.xml\n", "utf-8")
+    app = typer.Typer()
+    app.command()(main)
+
+    result = CliRunner().invoke(app, [str(pairs), str(tmp_path / "out")])
+
+    assert result.exit_code == 2
+    assert "--model" in result.output
+    assert not (tmp_path / "out").exists()  # refused before anything was made

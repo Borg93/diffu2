@@ -2,9 +2,10 @@
 # CURATION E43: the old pipeline (YOLO regions and lines, then TrOCR, as htrflow 0.2.6 runs them) reads the 200 test
 # pages and is scored on the whole page as the page readers are. htrflow lives in an environment of its own under
 # /mnt/scratch/gabriel/uv-cache-htrflow (not added to the project); the models go to /mnt/scratch/gabriel/models/hf_hub.
-#   GPU=2 bash runs/htr/old_pipeline_test.sh [OUT [LIMIT]]      (GPU 1 or 2 only)
+#   GPU=2 bash runs/htr/old_pipeline_test.sh [OUT [LIMIT]]      (GPU 2 only; another GPU with ALLOW_OTHER_GPU=1)
 cd /home/gabriel/Desktop/diffu2 || exit 1
-GPU=${GPU:-2}; case "$GPU" in 1|2) ;; *) echo "GPU must be 1 or 2"; exit 1;; esac
+GPU=${GPU:-2}; [ "$GPU" = 2 ] || [ "${ALLOW_OTHER_GPU:-0}" = 1 ] \
+  || { echo "GPU must be 2: GPUs 0 and 1 are other people's (ALLOW_OTHER_GPU=1 to use GPU $GPU anyway)"; exit 1; }
 O=${1:-runs/htr/test_read_old_pipeline}; S=/mnt/scratch/gabriel
 export UV_CACHE_DIR=$S/uv-cache-htrflow HF_HUB_CACHE=$S/models/hf_hub HF_HUB_DISABLE_IMPLICIT_TOKEN=1 YOLO_CONFIG_DIR=$S/uv-cache-htrflow/ultralytics
 export CUDA_VISIBLE_DEVICES=$GPU OMP_NUM_THREADS=4

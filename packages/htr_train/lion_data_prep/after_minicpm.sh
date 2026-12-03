@@ -18,7 +18,9 @@
 #     after its scoring as $READER_REPO, Jev and the draft after their training as $READER_REPO-jev and -dspark; a new
 #     repo private unless HF_PUBLIC=1. A failed upload is logged and the pipeline goes on; run again to retry it.
 #
-#   GPUS=1,2 bash packages/htr_train/lion_data_prep/after_minicpm.sh
+# It needs two GPUs: only GPU 2 is ours (0 and 1 are other people's), so it refuses to start unless GPUS names two,
+# say when another is lent to us:
+#   GPUS=2,N bash packages/htr_train/lion_data_prep/after_minicpm.sh
 set -uo pipefail
 cd "$(git -C "$(dirname "$0")" rev-parse --show-toplevel)" || exit 1
 D=${SETS:-data/htr}
@@ -33,9 +35,14 @@ E=packages/htr_train/envs/minicpm/.venv/bin/htr-eval
 V=packages/htr_train/envs/vllm/.venv/bin/vllm
 TROCR_OOD=runs/htr/eval/ood_trocr_greedy.jsonl  # the Swedish Lion's greedy readings (runs/htr/eval_trocr.sh)
 TROCR_TEST=runs/htr/ckpt_eval/test_trocr.jsonl  # (runs/htr/ckpt_eval/run.sh)
-export HTR_TRAIN_LOCAL_GPUS=${GPUS:-1,2}
+export HTR_TRAIN_LOCAL_GPUS=${GPUS:-2}
 FIRST=${HTR_TRAIN_LOCAL_GPUS%%,*}
 SECOND=${HTR_TRAIN_LOCAL_GPUS##*,}
+if [ "$FIRST" = "$SECOND" ]; then  # one GPU: the scoring and target servers run at once, each taking 0.9 of it
+  echo "after_minicpm.sh needs two GPUs (the scoring server on the first while the target server is on the second," \
+    "Jev trained on both); GPUS=$HTR_TRAIN_LOCAL_GPUS names one. Only GPU 2 is ours: GPUS=2,N with N lent to us" >&2
+  exit 1
+fi
 SCORING=http://localhost:8031
 TARGET=http://localhost:8000  # dspark_all.yaml's port
 export READER_REPO=${READER_REPO:-Gabriel/diffu-minicpm-ocr-htr}  # publish_model.sh reads it for the draft
@@ -111,7 +118,8 @@ from pathlib import Path
 
 run = Path(sys.argv[1])
 cer = {}
-for line in (run / "output" / "logging.jsonl").read_text(encoding="utf-8").splitlines():
+# split at "\n" alone: splitlines also splits at U+0085 and U+2028, which a row may hold in a string
+for line in filter(None, (run / "output" / "logging.jsonl").read_text(encoding="utf-8").split("\n")):
     row = json.loads(line)
     if "eval_cer_corpus_dev_lines" in row:
         cer[int(row["global_step/max_steps"].split("/")[0])] = row["eval_cer_corpus_dev_lines"]
@@ -168,12 +176,18 @@ import random
 import sys
 from pathlib import Path
 
+
+def rows_of(path):  # the file's rows, each with its "\n": split at "\n" alone, as splitlines also splits at U+0085
+    pieces = path.read_text(encoding="utf-8").split("\n")
+    return [piece + "\n" for piece in pieces[:-1]] + [piece for piece in pieces[-1:] if piece]
+
+
 sets = Path(sys.argv[1])
 with (sets / "dspark_prompts.jsonl").open("w", encoding="utf-8") as prompts, \
         (sets / "dspark_prompts.meta.jsonl").open("w", encoding="utf-8") as metas:
     for stem, count in [("minicpm_lines_scaled.train", 250_000), ("minicpm_regions_masked.train", 50_000)]:
-        rows = (sets / f"{stem}.jsonl").read_text(encoding="utf-8").splitlines(keepends=True)
-        meta = (sets / f"{stem}.meta.jsonl").read_text(encoding="utf-8").splitlines(keepends=True)
+        rows = rows_of(sets / f"{stem}.jsonl")
+        meta = rows_of(sets / f"{stem}.meta.jsonl")
         if len(rows) != len(meta):
             sys.exit(f"{stem}: {len(rows)} rows, {len(meta)} meta rows")
         for index in sorted(random.Random(0).sample(range(len(rows)), min(count, len(rows)))):

@@ -58,7 +58,8 @@ def main() -> None:
         return dict(batch.to("cuda")) | {"downsample_mode": IMAGES["downsample_mode"]}
 
     def rows(path: Path, n: int) -> list[dict[str, Any]]:
-        return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()[:n]]
+        lines = [line for line in path.read_text(encoding="utf-8").split("\n") if line]  # not splitlines: U+0085
+        return [json.loads(line) for line in lines[:n]]
 
     lines, regions = rows(args.lines, args.n_lines), rows(args.regions, args.n_regions)
     started = time.perf_counter()

@@ -29,9 +29,10 @@ MASKED = "minicpm_regions_masked_crops"  # the regions as the reader was trained
 
 
 def rows(sets: Path, stem: str) -> dict[str, dict[str, Any]]:
-    """A set's samples by id: its image, its text and its meta."""
-    samples = (sets / f"{stem}.jsonl").read_text(encoding="utf-8").splitlines()
-    metas = (sets / f"{stem}.meta.jsonl").read_text(encoding="utf-8").splitlines()
+    """A set's samples by id: its image, its text and its meta. Split at ``\n`` alone: ``str.splitlines`` also splits
+    at U+0085 and U+2028, which a label may hold."""
+    samples = [line for line in (sets / f"{stem}.jsonl").read_text(encoding="utf-8").split("\n") if line]
+    metas = [line for line in (sets / f"{stem}.meta.jsonl").read_text(encoding="utf-8").split("\n") if line]
     found = {}
     for sample, meta in zip(samples, metas, strict=True):
         sample, meta = json.loads(sample), json.loads(meta)

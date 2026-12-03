@@ -1,8 +1,12 @@
 """Qwen3-VL-Embedding 8B vectors for the scans listed in a file, written as Parquet part files in a folder (image, qwen8b), resumable; the image alone,
-fitted to 896 px, as embed_scans_semantic.py does. Runs in the scratch embedding environment, which has no Lance:
-embeddings_to_lance.py moves the rows into scan_embeddings.lance.
+fitted to 896 px, as embed_scans_semantic.py does. Written for a scratch embedding environment (venv_egemma, gone),
+which had no Lance: embeddings_to_lance.py moves the rows into scan_embeddings.lance.
 
-    CUDA_VISIBLE_DEVICES=2 venv_egemma/bin/python embed_images.py IMAGES.txt OUT_FOLDER
+It needs numpy, pyarrow, torch, Pillow and sentence-transformers (with the transformers Qwen3-VL-Embedding 8B loads
+with). As of 3 Dec 2026 no environment on this machine holds them all: the workspace .venv, those under
+/mnt/scratch/gabriel/envs/ and packages/htr_train/envs/ all lack sentence-transformers. Make one before running:
+
+    CUDA_VISIBLE_DEVICES=2 <env with the above>/bin/python embed_images.py IMAGES.txt OUT_FOLDER
 """
 import sys, time
 from pathlib import Path
