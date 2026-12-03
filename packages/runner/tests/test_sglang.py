@@ -1,6 +1,8 @@
 """Pages drawn by an SGLang Diffusion server (engine ``sglang``) in place of our pipeline, the server faked by an
 ``httpx.MockTransport`` (no network, no GPU): the client's request to ``/v1/images/edits`` field by field, with and
-without a sample, and the replies it refuses; a draw actor that draws with the server, judges and labels each page and
+without a sample, and the replies it refuses; a server that is away (no connection, or one dropped while it drew)
+waited for and the page sent again, for no longer than the client's patience, while a page the server answered or
+ran out of time on is never sent twice; a draw actor that draws with the server, judges and labels each page and
 never loads our pipeline, and keeps a page the server refused with its error; and the settings and runs the server
 cannot draw refused before anything is drawn."""
 
@@ -71,8 +73,8 @@ def _form(request: httpx.Request) -> tuple[dict[str, str], dict[str, tuple[str, 
     return fields, files
 
 
-def _server(handler: Handler) -> SGLangServer:
-    return SGLangServer(URL, transport=httpx.MockTransport(handler))
+def _server(handler: Handler, *, patience: float = 5.0) -> SGLangServer:
+    return SGLangServer(URL, patience=patience, transport=httpx.MockTransport(handler))
 
 
 def _request(sample: Image.Image | None) -> PageRequest:
@@ -141,6 +143,94 @@ def test_sglang_server_refuses_a_reply_that_is_not_the_page_asked_for(reply: htt
 
     with pytest.raises(SGLangError, match=re.escape(error)):
         server.draw(_request(None), seed=0, settings=SGLANG)
+
+
+AWAY = [
+    pytest.param(httpx.ConnectError("Connection refused"), id="refused"),
+    pytest.param(httpx.ConnectTimeout("timed out"), id="no-answer-to-the-connection"),
+    pytest.param(httpx.ReadError("Connection reset by peer"), id="reset-while-it-drew"),
+    pytest.param(httpx.RemoteProtocolError("Server disconnected without sending a response."), id="dropped"),
+]
+
+
+@pytest.fixture
+def quick_retries(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A server that is away is tried again every 10 ms, not every 5 s."""
+    monkeypatch.setattr("diffu_runner.sglang.RETRY_EVERY", 0.01)
+
+
+@pytest.mark.usefixtures("quick_retries")
+@pytest.mark.parametrize("away", AWAY)
+def test_sglang_server_waits_for_a_server_that_is_away_and_sends_the_page_again_when_it_is_back(
+    away: httpx.TransportError,
+) -> None:
+    sent: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        sent.append(request)
+        if len(sent) < 3:
+            raise away
+        return _png_reply((64, 80))
+
+    drawn = _server(handler).draw(_request(None), seed=7, settings=SGLANG)
+
+    assert drawn.size == (64, 80)
+    assert [_form(request)[0]["seed"] for request in sent] == ["7", "7", "7"]
+    assert {_form(request)[0]["prompt"] for request in sent} == {"a page of cursive lines"}
+
+
+@pytest.mark.usefixtures("quick_retries")
+def test_sglang_server_gives_a_page_up_once_the_server_has_been_away_for_its_patience() -> None:
+    sent: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        sent.append(request)
+        raise httpx.ConnectError("Connection refused")
+
+    server = _server(handler, patience=0.05)
+
+    with pytest.raises(
+        SGLangError,
+        match=re.escape(f"the SGLang server at {URL} cannot be reached, tried for 0.05 s: Connection refused"),
+    ):
+        server.draw(_request(None), seed=0, settings=SGLANG)
+    assert len(sent) >= 3
+
+
+def test_sglang_server_with_no_patience_gives_a_page_up_the_first_time_the_server_is_away() -> None:
+    sent: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        sent.append(request)
+        raise httpx.ConnectError("Connection refused")
+
+    with pytest.raises(SGLangError, match=re.escape(f"the SGLang server at {URL} cannot be reached")):
+        _server(handler, patience=0.0).draw(_request(None), seed=0, settings=SGLANG)
+    assert len(sent) == 1
+
+
+@pytest.mark.usefixtures("quick_retries")
+@pytest.mark.parametrize(
+    ("answer", "error"),
+    [
+        pytest.param(httpx.Response(500, text="Internal Server Error"), "answered 500", id="an-error"),
+        pytest.param(httpx.ReadTimeout("timed out"), "did not answer within 1800 s", id="out-of-time"),
+    ],
+)
+def test_sglang_server_never_sends_a_page_again_that_the_server_answered_or_ran_out_of_time_on(
+    answer: httpx.Response | httpx.TransportError, error: str
+) -> None:
+    sent: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        sent.append(request)
+        if isinstance(answer, httpx.Response):
+            return answer
+        raise answer
+
+    with pytest.raises(SGLangError, match=re.escape(error)):
+        _server(handler).draw(_request(None), seed=0, settings=SGLANG)
+    assert len(sent) == 1
 
 
 def test_sglang_server_check_passes_a_healthy_server_and_refuses_one_that_is_not() -> None:
