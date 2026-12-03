@@ -53,11 +53,14 @@ done before, with its measurements, is in git history (`git log -p -- TODO.md`).
       Result (29 Nov, MOSS_RUNS): no gain; step 10,257 already follows the hand on held-out windows, from its own
       scribe's sample and another's. Region crops (`region_long`) the same, no better.
 - [ ] **Paper sample + a crop per box (owner, 30 Nov; Leonardo):** the whole sample for the paper and look, a crop
-      over each text box for its hand (`--keep-sample`, `runs/paper_crops`, 2,000 steps from 10,257). Left: the
-      crossed swap test (paper and hand each from its own scribe or another's) when the chain ends; then pages whose
-      boxes take different hands, which need training pairs built for it (no real page gives them).
+      over each text box for its hand (`--keep-sample`, `runs/paper_crops`, 2,000 steps from 10,257). Result (3 Dec,
+      MOSS_RUNS): paper and hand both follow the whole sample, the crops' hand is not read. Left: a whole sample
+      without its writing (paper only), so the hand can come from the crops alone; then pages whose boxes take
+      different hands, which need training pairs built for it (no real page gives them).
 - [ ] **Where the Space's path loses the hand (30 Nov; Leonardo, `hand_eval/space_real`):** the Space's prompt, its
-      sample cut, both, and a template, one at a time on the held-out windows. Left: score and look; fix that input.
+      sample cut, both, and a template, one at a time on the held-out windows. Result (3 Dec): the prompt and the
+      sample cut keep the hand on real pages; the template loses it. Left: round 2 (66029381: the sample at the page's
+      pitch, line slots as tall as the sample's, the template's words in a real layout), then fix that.
 - [ ] A faint sample's ink is beyond the model's range: from the 1687 sample (ink L 48.7) the model itself draws L 17-21
       at every guidance that writes, and at guidance 1 no line is readable. No student of this model can follow it:
       the model itself has to learn it.
