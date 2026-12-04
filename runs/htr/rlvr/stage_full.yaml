@@ -1,0 +1,16 @@
+# The full-size run's stage (CURATION E81, 4 Dec): pilot 2's stage (stage_pilot2.yaml: dataset bundle v2 and its SFT
+# record) with four times the candidates and the selected pages. Use with grpo_htr_full.yaml (1,024 updates):
+#   PROFILE=full CONFIG=runs/htr/rlvr/grpo_htr_full.yaml runs/htr/rlvr/run_rlvr.sh NAME
+task: htr_task.HtrTask
+data_dir: /mnt/scratch/gabriel/htr/rlvr/data_v2
+sft_output: /mnt/scratch/gabriel/htr/rlvr/sft_v2
+output_dir: /mnt/scratch/gabriel/htr/rlvr/runs/unnamed-full
+model: null
+processor_source: null
+candidate_seed: 31415
+candidate_contexts: 8192   # pilot 2: 2,048. The kinds' quotas are shares of this: every table page (201), dark scan (393) and list (1,267) is a candidate, 1,536 long pages, the rest at random.
+selection_seed: 42
+selection_pages: 2048      # pilot 2: 512. 1,024 updates x 16 pages = 8 passes over 2,048 (max_num_epochs 8)
+mining_samples: 4
+evaluation_samples: 8
+training: {}

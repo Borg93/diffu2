@@ -11,6 +11,7 @@
 cd /home/gabriel/Desktop/diffu2 || exit 1
 S=/mnt/scratch/gabriel/htr; O=runs/htr/curate/pool_read; URL=http://127.0.0.1:8012
 log() { echo "[$(date '+%F %T')] $*" | tee -a runs/htr/pool_v2_reread.log; }
+bash runs/htr/before_filler.sh  # 4 Dec: the full-size RL run and Jev over the band come before this filler
 tmux has-session -t =htr 2>/dev/null || tmux new-session -d -s htr
 tmux kill-window -t htr:parse2 2>/dev/null && sleep 30
 tmux new-window -d -t htr -n parse2 "GPU=2 PORT=8012 FRACTION=0.85 SEQS=128 DRAFT=16 bash runs/htr/parse_serve.sh $S/serve/parse-selftrain2-draftv1 2>&1 | tee runs/htr/verify/parse_serve_selftrain2.log"

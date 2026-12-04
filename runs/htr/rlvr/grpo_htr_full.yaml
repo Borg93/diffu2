@@ -1,0 +1,17 @@
+# The full-size run (CURATION E81, asked 4 Dec): pilot 2b's settings (grpo_htr_v2.yaml: the best of the four pilots,
+# 4.76 -> 4.56 % on the 974 dev pages, a gain plain fine-tuning on the same pages did not give), four times as large.
+# Use it with stage_full.yaml (8,192 candidates, 2,048 selected pages):
+#   PROFILE=full CONFIG=runs/htr/rlvr/grpo_htr_full.yaml runs/htr/rlvr/run_rlvr.sh NAME
+defaults: grpo_htr_v2.yaml
+
+grpo:
+  # Pilot 2b: 256. 1,024 updates of 16 pages x 4 answers = 16,384 page readings: with 2,048 selected pages that is
+  # the recipe's max_num_epochs (8) passes over them, as pilot 2b made over its 512. The learning rate is constant
+  # (1e-6), so nothing else follows the length.
+  max_num_steps: 1024
+  # Pilot 2b: 64. A validation on the monitor pages at each saved checkpoint.
+  val_period: 128
+
+checkpointing:
+  # Pilot 2b: 64 (four checkpoints). Eight here (128 ... 1,024), all kept: about 5.4 GB each, 43 GB together.
+  save_period: 128
