@@ -797,3 +797,9 @@ ok
 [2026-12-04 10:53:06] more: ConvRot INT8 against bf16 on 80 more pairs (seeds 1001 2002), on GPU 1
 [2026-12-04 10:57:15] more: more_coredump_check: 3 pages, 0 failed, median 60.6 s a page; GPU 1 27099 MiB
 [2026-12-04 10:57:15] more: bf16 server with SGLANG_CUDA_COREDUMP=1 on GPU 1: the bytes of 1 Dec (GPU 2): yes yes yes ; its lines: Injecting CUDA coredump env vars (pid=411423);; dumps: 0
+[2026-12-04 11:37:52] more: sglang40_s1001_bf16_sage: 40 pages, 0 failed, median 60.4 s a page; GPU 1 27093 MiB
+[2026-12-04 12:18:08] more: sglang40_s2002_bf16_sage: 40 pages, 0 failed, median 60.1 s a page; GPU 1 27093 MiB
+[2026-12-04 12:49:27] more: sglang40_s1001_convrot_sage: 40 pages, 0 failed, median 45.4 s a page; GPU 1 22561 MiB
+[2026-12-04 13:19:59] more: sglang40_s2002_convrot_sage: 40 pages, 0 failed, median 45.4 s a page; GPU 1 22561 MiB
+[2026-12-04 13:22:49] more: read back: ours_R CER 0.0751 PSNR to SGLang exact 32.1 dB to ours R 108.1 dB;sglang40_seeded_bf16_stop10 CER 0.0554 PSNR to SGLang exact 29.3 dB to ours R 27.7 dB;sglang40_s1001_bf16_sage CER 0.0527 PSNR to SGLang exact 13.1 dB to ours R 13.1 dB;sglang40_s1001_convrot_sage CER 0.0551 PSNR to SGLang exact 13.0 dB to ours R 13.0 dB;sglang40_s2002_bf16_sage CER 0.0553 PSNR to SGLang exact 12.6 dB to ours R 12.6 dB;sglang40_s2002_convrot_sage CER 0.0581 PSNR to SGLang exact 12.5 dB to ours R 12.5 dB;
+[2026-12-04 13:22:50] more: finished; GPU 1 15 MiB
