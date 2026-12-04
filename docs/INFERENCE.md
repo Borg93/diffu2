@@ -1044,7 +1044,7 @@ the 16 that carry a local caution: `.claude/skills/NOTICE-sglang.txt`). The docs
 | `--enable-metrics` and `GET /metrics` (Prometheus: pages waiting, pages in work, a page's seconds, each stage's host seconds); on a disaggregated server each role's own `--port` as well as the head's | yes | not used. For a cluster it is the queue length an autoscaler or an alert reads |
 | `/health_generate` | yes | of no use as a probe for a denoiser that hangs: on the diffusion server it is "a compatibility alias for `/health`" and draws nothing |
 | "The head inlines locally uploaded reference files" (the roles need not share the head's files) | only when the encoder is split in two (FLUX.3's layout), in 0.5.23 and on main alike (`orchestrator.py`: `if self._input_role == RoleType.PROMPT_ENCODER`) | no change: with one encoder role, as MOSS-Image has, the head and its encoder still share a filesystem, which the front does |
-| Stage deployments (`--stage-deployment`), `--request-time-limit`, progressive resolution, pipeline parallelism | no (SGLang 1.0.0, released 1 Dec, and main) | not tried |
+| Stage deployments (`--stage-deployment`), `--request-time-limit`, progressive resolution, pipeline parallelism | no, and not in the release after it either (1.0.0, below): main only | not tried |
 | Request dumps, crash dumps, `/start_profile`, `/v1/loads` (the incident-triage skill) | no: they are the LLM server's. The diffusion server answers `/health`, `/liveness`, `/health_generate`, `/metrics`, `/server_info`, `/model_info` | the failing request is kept on our side instead: a failed row of `diffu-run` holds everything that draws the page again |
 
 **The norm kernels.** SGLang's own rule for a kernel (skill `add-jit-kernel`): "a value that only feeds arithmetic
@@ -1052,6 +1052,17 @@ the 16 that carry a local caution: `.claude/skills/NOTICE-sglang.txt`). The docs
 kernels break it (the number of rows is a compile-time constant), which is what `DIFFU_SGLANG_COMPILE_NORMS_ONCE`
 repairs. On main the constants are still there (`rmsnorm_cast_before_weight_bitexact.py`, `M: tl.constexpr`), and
 no issue upstream names it (searched 4 Dec).
+
+**SGLang 1.0.0 (released 1 Dec; tried 4 Dec on the CPU only): we stay on 0.5.23.** It installs by name without the
+pre-release option (`uv pip install "sglang[diffusion]==1.0.0"` with the cu130 index: torch, transformers and
+diffusers at the versions of our list). Its `sglang serve --help` has one flag 0.5.23 has not
+(`--enable-attention-backend-autotune`) and lacks eight that 0.5.23 has, among them `--disagg-instance-id`, which
+`deploy/sglang/disaggregated.yaml` passes. The plugin imports, and its first CPU test fails: SGLang's MOSS-Image
+stage now hands the DiT a `fuse_qkv` argument (`DiffuMOSSImageTransformer.forward() got an unexpected keyword
+argument 'fuse_qkv'`). So the plugin's DiT and the disaggregated launcher would have to be changed before anything
+can be measured on it, and nothing this section needs is in it: the docs' newer features above are on main, not in
+1.0.0. To see the help it needs a GPU it may start CUDA on (`CUDA_VISIBLE_DEVICES=` ends it with "No CUDA GPUs are
+available"). The environment is `/mnt/scratch/gabriel/envs/sglang_100`.
 
 **When a server crashes or hangs** (skills `debug-cuda-crash`, `debug-distributed-hang`; none of it run here yet):
 `SGLANG_KERNEL_API_LOGLEVEL=3` with `SGLANG_KERNEL_API_LOGDEST=<file>_%i.log` writes each kernel call's shapes, one
