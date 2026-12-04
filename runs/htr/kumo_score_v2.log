@@ -1,0 +1,34 @@
+[2026-12-04 07:42:27] scoring into /mnt/scratch/gabriel/htr/quality/scores_v2 (0 parts there); weights: /mnt/scratch/gabriel/htr/quality/finetune_long/final; GPU 2 Failed to initialize NVML: Driver/library version mismatch
+NVML library version: 580.196
+context: 3651 scans, 3441 with read_disagreement
+fine-tuned weights of /mnt/scratch/gabriel/htr/quality/finetune_long/final loaded for: ['cer_matched']
+78927 scans, 3845 a second, at most 30.8 GiB of the card held
+155286 scans, 4164 a second, at most 30.8 GiB of the card held
+226330 scans, 4261 a second, at most 30.8 GiB of the card held
+282786 scans, 4280 a second, at most 30.8 GiB of the card held
+341186 scans, 4292 a second, at most 30.8 GiB of the card held
+405184 scans, 4301 a second, at most 30.8 GiB of the card held
+471635 scans, 4302 a second, at most 30.8 GiB of the card held
+536122 scans, 4301 a second, at most 30.8 GiB of the card held
+608166 scans, 4303 a second, at most 30.8 GiB of the card held
+680699 scans, 4304 a second, at most 30.8 GiB of the card held
+748880 scans, 4302 a second, at most 30.8 GiB of the card held
+826138 scans, 4306 a second, at most 30.8 GiB of the card held
+889656 scans, 4304 a second, at most 30.8 GiB of the card held
+964076 scans, 4307 a second, at most 30.8 GiB of the card held
+1038640 scans, 4309 a second, at most 30.8 GiB of the card held
+1115626 scans, 4312 a second, at most 30.8 GiB of the card held
+1193384 scans, 4314 a second, at most 30.8 GiB of the card held
+1259004 scans, 4314 a second, at most 30.8 GiB of the card held
+1334601 scans, 4315 a second, at most 30.8 GiB of the card held
+1410524 scans, 4316 a second, at most 30.8 GiB of the card held
+1476719 scans, 4314 a second, at most 30.8 GiB of the card held
+1541639 scans, 4314 a second, at most 30.8 GiB of the card held
+1603424 scans, 4312 a second, at most 30.8 GiB of the card held
+1675252 scans, 4313 a second, at most 30.8 GiB of the card held
+1747236 scans, 4314 a second, at most 30.8 GiB of the card held
+1810634 scans, 4314 a second, at most 30.8 GiB of the card held
+1862386 scans, 4311 a second, at most 30.8 GiB of the card held
+1931766 scans, 4311 a second, at most 30.8 GiB of the card held
+1932115 scans, 4298 a second, at most 30.8 GiB of the card held
+[2026-12-04 07:50:05] ended with 0: 29 parts in /mnt/scratch/gabriel/htr/quality/scores_v2; 1931766 scans, 4311 a second, at most 30.8 GiB of the card held
