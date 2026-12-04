@@ -13,7 +13,9 @@ container of the image, with the pod's settings (the image's user, a read-only r
 | `server.yaml` | N whole servers (a Deployment), each one `sglang serve` on one GPU, and the Service `diffu-sglang`. | You want the simplest thing. Try this first. |
 | `disaggregated.yaml` | One **front** (the head, the encoder, the decoder and one denoiser, on one GPU) and N further **denoisers** (one GPU each), behind the Service `diffu-sglang-disagg`. | You want one address in front of every GPU, with the head handing each page to a denoiser that is free. |
 
-Both draw on **every** GPU they are given: G GPUs draw about G pages a minute. Disaggregating does not make a page
+Both draw on **every** GPU they are given: G GPUs draw about G pages a minute (measured 3 Dec with the disaggregated
+layout: 110 pages an hour on two GPUs and 159 on three over 40 pages, 63 s a page on each, the same bytes; one
+GPU: 58). Disaggregating does not make a page
 faster (measured: the same bytes in the same time); what it changes is who spreads the work (the head, a request at
 a time, instead of kube-proxy, a connection at a time) and what a further GPU has to load (the DiT alone, 10 GB of
 weights, instead of the text encoder too, 28 GB).

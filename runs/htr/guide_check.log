@@ -695,3 +695,50 @@ ok
 [2026-12-03 12:57:07] image10_restart: errors in the logs: front 0, other 0, run 0; the further denoiser's words about the head that went: [12-03 11:50:32] server_args: {"model_path": "/mnt/scratch/gabriel/models/moss/hf-diffu-moss-above", "model_subfolder": null, "model_variant": null, "model_id": null, "served_model_name": "/mnt/scratch/gabriel/models/moss/hf-diffu-moss-abov [12-03 11:50:44] Initializing distributed environment with world_size=1, device=cuda:0, timeout=3600 [12-03 11:50:44] Setting distributed timeout to 3600 seconds 
 [2026-12-03 12:57:29] finished (the image's tenth GPU check); card 15 MiB, 67, 187 MHz
 [2026-12-03 12:57:49] pool read started again
+[2026-12-03 22:13:43] two GPUs: GPU 0 and GPU 1 (free until 4 Dec 09:00); GPU 2 and the pool read are left alone; cards 0, 121 MiB, 0 %;1, 15 MiB, 0 %;; parts: ONE TWO CFG
+[2026-12-03 22:14:15] twogpu_one: the server up after 30 s; cards 0, 27056 MiB, 0 %;1, 15 MiB, 0 %;
+[2026-12-03 22:14:15] twogpu_one: diffu-run, 4 pages, 1 actor(s); cards 0, 27056 MiB, 0 %;1, 15 MiB, 0 %;
+[2026-12-03 22:19:00] twogpu_one: diffu-run ended in 285 s; cards 0, 27196 MiB, 0 %;1, 15 MiB, 0 %;
+[2026-12-03 22:19:00] twogpu_one: Traceback (most recent call last):;  File "<stdin>", line 5, in <module>;ModuleNotFoundError: No module named 'lance';
+[2026-12-03 22:19:42] twogpu_disagg: up after 30 s: registered RoleType.DECODER[0] registered RoleType.DENOISER[0] registered RoleType.DENOISER[1] registered RoleType.ENCODER[0] ; cards 0, 32157 MiB, 0 %;1, 11721 MiB, 0 %;
+[2026-12-03 22:19:42] twogpu_disagg: diffu-run, 12 pages, 2 actor(s); cards 0, 32157 MiB, 0 %;1, 11721 MiB, 0 %;
+[2026-12-03 22:27:29] finished (three GPUs); cards 0, 14090 MiB, 0 %;1, 15 MiB, 0 %;2, 95397 MiB, 100 %;
+[2026-12-03 22:33:48] twogpu_disagg: diffu-run FAILED with 134: [2026-12-03 22:33:45,615 E 2754581 2754581] logging.cc:474: PC: @     0x7433ff098e31  (unknown)  (unknown) [2026-12-03 22:33:45,615 E 2754581 2754581] logging.cc:474:     @     0x7433ff045330  (unknown)  (unknown) [2026-12-03 22:33:45,615 E 2754581 2754581] logging.cc:474:     @     0x7433ff0a5078         96  (unknown) [2026-12-03 22:33:45,615 E 2754581 2754581] logging.cc:474:     @          0x16d8b07  (unknown)  _PySemaphore_Wait 2026-12-03 22:33:45,708	INFO streaming_executor.py:365 -- ✔️  Dataset dataset_0358TvRqILMhmLirL4YZNC_0 execution finished in 833.70 seconds [36m(MapWorker(MapBatches(DrawActor)) pid=2755098)[0m the SGLang server at http://127.0.0.1:30087 cannot be reached (Server  [36m(MapWorker(MapBatches(DrawActor)) pid=2755098)[0m disconnected without sending a response.): its page is sent again every 5 s for  [36m(MapWorker(MapBatches(DrawActor)) pid=2755098)[0m up to 900 s 
+[2026-12-03 22:33:48] twogpu_disagg: Traceback (most recent call last):;  File "<stdin>", line 5, in <module>;ModuleNotFoundError: No module named 'lance';
+[2026-12-03 22:33:48] twogpu_disagg: pages finished by the front's denoiser (GPU 0) 0, by the further denoiser (GPU 1) 0; errors in the logs: front 0, other 0
+[2026-12-03 22:34:34] twogpu_cfg: the server up after 35 s; cards 0, 27298 MiB, 0 %;1, 27193 MiB, 0 %;; its words on the passes: [12-03 21:34:11] Proposed encoder parallel folding (mode=world) for ServerArgs (tp=1 sp=1 cfg=2 replica=2); the loader keeps it for encoders wide enough to benefit. [12-03 21:34:11] server_args: {"model_path": "/mnt/scratch/gabriel/models/moss/hf-diffu-moss-above", "model_subfolder": null, "model_variant": null, "model_id": null, "served_model_name": "/mnt/scratch/gabriel/models/moss/hf-diffu-moss-above", "backend": "auto", "attention_backend": "sage_attn", "en 
+[2026-12-03 22:34:34] twogpu_cfg: diffu-run, 4 pages, 1 actor(s); cards 0, 27298 MiB, 0 %;1, 27193 MiB, 0 %;
+[2026-12-03 22:37:29] twogpu_cfg: diffu-run ended in 175 s; cards 0, 27450 MiB, 0 %;1, 27345 MiB, 0 %;
+[2026-12-03 22:37:29] twogpu_cfg: Traceback (most recent call last):;  File "<stdin>", line 5, in <module>;ModuleNotFoundError: No module named 'lance';
+[2026-12-03 22:37:29] twogpu_cfg: errors in the log: 0; 
+[2026-12-03 22:37:51] finished (two GPUs); cards 0, 121 MiB, 0 %;1, 15 MiB, 0 %;
+[2026-12-03 22:37:59] three GPUs: pausing the no-label read (25123 pages) and the pool read (pool_v5 461816 pages)
+[2026-12-03 22:38:03] threegpu: the front on GPU 0, further denoisers on GPU 1 and GPU 2; cards 0, 121 MiB, 0 %;1, 15 MiB, 0 %;2, 15 MiB, 100 %;
+[2026-12-03 22:38:34] threegpu: up after 29 s: registered RoleType.DECODER[0] registered RoleType.DENOISER[0] registered RoleType.DENOISER[1] registered RoleType.DENOISER[2] registered RoleType.ENCODER[0] ; cards 0, 32157 MiB, 0 %;1, 11721 MiB, 0 %;2, 11721 MiB, 0 %;
+[2026-12-03 22:38:34] threegpu: diffu-run, 40 pages, 3 actor(s); cards 0, 32157 MiB, 0 %;1, 11721 MiB, 0 %;2, 11721 MiB, 0 %;
+[2026-12-03 22:53:52] threegpu: diffu-run ended in 918 s; cards 0, 70389 MiB, 0 %;1, 15259 MiB, 0 %;2, 14393 MiB, 0 %;
+[2026-12-03 22:53:53] threegpu: 40 rows, 0 failed; 40 of 40 pages the bytes stored on 1 Dec;seconds a page: 78.9 78.0 65.4 80.1 62.4 62.3 61.6 61.0 62.9 65.1 63.0 64.1 63.5 62.9 62.9 62.7 64.1 63.7 63.6 65.8 61.4 61.9 64.4 63.5 64.8 63.2 63.0 64.4 62.1 61.4 62.4 62.1 61.7 62.2 62.1 62.1 62.1 62.0 63.3 60.6 (median 62.9);GPU 0: busy 95 % on average over the run, at most 88.7 GiB;GPU 1: busy 85 % on average over the run, at most 14.9 GiB;GPU 2: busy 81 % on average over the run, at most 14.1 GiB;
+[2026-12-03 22:53:53] threegpu: pages finished by the front's denoiser (GPU 0) 14, by the denoiser on GPU 1 13, on GPU 2 13; errors in the logs: front 0, others 0 0
+[2026-12-03 22:54:17] finished (three GPUs); cards 0, 121 MiB, 0 %;1, 15 MiB, 0 %;2, 15 MiB, 0 %;
+[2026-12-03 22:54:37] pool read started again
+[2026-12-03 22:54:47] two GPUs: GPU 0 and GPU 1 (free until 4 Dec 09:00); GPU 2 and the pool read are left alone; cards 0, 121 MiB, 0 %;1, 15 MiB, 0 %;; parts: TWO
+[2026-12-03 22:55:18] twogpu_disagg_40: up after 31 s: registered RoleType.DECODER[0] registered RoleType.DENOISER[0] registered RoleType.DENOISER[1] registered RoleType.ENCODER[0] ; cards 0, 32157 MiB, 0 %;1, 11721 MiB, 0 %;
+[2026-12-03 22:55:18] twogpu_disagg_40: diffu-run, 40 pages, 2 actor(s); cards 0, 32157 MiB, 0 %;1, 11721 MiB, 0 %;
+[2026-12-03 23:17:21] twogpu_disagg_40: diffu-run ended in 1323 s; cards 0, 65497 MiB, 0 %;1, 15835 MiB, 0 %;
+[2026-12-03 23:17:21] twogpu_disagg_40: 40 rows, 0 failed; 40 of 40 pages the bytes stored on 1 Dec;seconds a page: 77.0 62.6 64.5 66.6 62.1 75.8 63.7 64.5 63.2 62.4 62.6 64.7 62.7 64.5 62.1 64.7 63.2 64.9 64.9 65.9 61.2 61.6 65.1 62.2 64.1 65.4 63.2 62.0 62.1 63.3 62.1 63.3 63.6 61.9 61.6 61.8 63.7 63.9 64.0 61.4 (median 63.3);GPU 0: busy 93 % on average over the run, at most 92.0 GiB;GPU 1: busy 90 % on average over the run, at most 15.5 GiB;
+[2026-12-03 23:17:21] twogpu_disagg_40: pages finished by the front's denoiser (GPU 0) 20, by the further denoiser (GPU 1) 20; errors in the logs: front 0, other 0
+[2026-12-03 23:17:44] finished (two GPUs); cards 0, 121 MiB, 0 %;1, 15 MiB, 0 %;
+[2026-12-03 23:17:44] two GPUs: GPU 0 and GPU 1 (free until 4 Dec 09:00); GPU 2 and the pool read are left alone; cards 0, 121 MiB, 0 %;1, 15 MiB, 0 %;; parts: TWO
+[2026-12-03 23:18:13] twogpu_disagg_4actors: up after 29 s: registered RoleType.DECODER[0] registered RoleType.DENOISER[0] registered RoleType.DENOISER[1] registered RoleType.ENCODER[0] ; cards 0, 32157 MiB, 0 %;1, 11721 MiB, 0 %;
+[2026-12-03 23:18:13] twogpu_disagg_4actors: diffu-run, 12 pages, 4 actor(s); cards 0, 32157 MiB, 0 %;1, 11721 MiB, 0 %;
+[2026-12-03 23:25:02] twogpu_disagg_4actors: diffu-run ended in 409 s; cards 0, 59431 MiB, 0 %;1, 14495 MiB, 0 %;
+[2026-12-03 23:25:03] twogpu_disagg_4actors: 12 rows, 0 failed; 12 of 12 pages the bytes stored on 1 Dec;seconds a page: 143.2 146.9 80.5 88.1 113.9 123.9 115.5 123.3 121.3 126.2 116.1 115.6 (median 118.7);GPU 0: busy 90 % on average over the run, at most 79.5 GiB;GPU 1: busy 87 % on average over the run, at most 14.2 GiB;
+[2026-12-03 23:25:03] twogpu_disagg_4actors: pages finished by the front's denoiser (GPU 0) 6, by the further denoiser (GPU 1) 6; errors in the logs: front 0, other 0
+[2026-12-03 23:25:25] finished (two GPUs); cards 0, 121 MiB, 0 %;1, 15 MiB, 0 %;
+[2026-12-03 23:25:26] two GPUs: GPU 0 and GPU 1 (free until 4 Dec 09:00); GPU 2 and the pool read are left alone; cards 0, 121 MiB, 0 %;1, 15 MiB, 0 %;; parts: CFG
+[2026-12-03 23:25:56] twogpu_cfg_40: the server up after 30 s; cards 0, 27298 MiB, 0 %;1, 27193 MiB, 0 %;; its words on the passes: [12-03 22:25:39] Proposed encoder parallel folding (mode=world) for ServerArgs (tp=1 sp=1 cfg=2 replica=2); the loader keeps it for encoders wide enough to benefit. [12-03 22:25:39] server_args: {"model_path": "/mnt/scratch/gabriel/models/moss/hf-diffu-moss-above", "model_subfolder": null, "model_variant": null, "model_id": null, "served_model_name": "/mnt/scratch/gabriel/models/moss/hf-diffu-moss-above", "backend": "auto", "attention_backend": "sage_attn", "en 
+[2026-12-03 23:25:56] twogpu_cfg_40: diffu-run, 40 pages, 1 actor(s); cards 0, 27298 MiB, 0 %;1, 27193 MiB, 0 %;
+[2026-12-03 23:49:12] twogpu_cfg_40: diffu-run ended in 1396 s; cards 0, 27440 MiB, 0 %;1, 27335 MiB, 0 %;
+[2026-12-03 23:49:12] twogpu_cfg_40: 40 rows, 0 failed; 40 of 40 pages the bytes stored on 1 Dec;seconds a page: 49.1 34.2 35.2 35.5 33.4 33.5 33.6 33.8 33.8 34.2 34.1 34.3 34.0 33.8 33.6 33.7 34.5 34.5 34.4 34.9 32.8 33.1 34.7 33.2 34.9 34.5 34.1 33.8 33.6 33.3 33.7 33.4 33.5 33.6 33.3 33.4 33.7 33.8 33.8 33.4 (median 33.8);GPU 0: busy 94 % on average over the run, at most 53.2 GiB;GPU 1: busy 93 % on average over the run, at most 39.6 GiB;
+[2026-12-03 23:49:12] twogpu_cfg_40: errors in the log: 0; 
+[2026-12-03 23:49:34] finished (two GPUs); cards 0, 121 MiB, 0 %;1, 15 MiB, 0 %;

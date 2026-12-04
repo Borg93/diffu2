@@ -11,16 +11,20 @@
 # Run again at any time: a scan a part holds is skipped; OUT/DONE says a run reached its end (remove it to score the
 # scans read since).
 #   bash runs/htr/kumo_score_v2.sh          Log: runs/htr/kumo_score_v2.log
-# Environment: OUT, WAIT_S (7200), LIMIT_S (5400: the scoring is stopped after that long, and goes on next time).
+# Fine-tuned weights (E80): a target whose weights WEIGHTS holds (kumo_finetune_gpu.sh with DECIDE=1 writes them only
+# when fine-tuning won beyond noise) is scored with them, the other with the pretrained model; the log says which.
+# Environment: OUT, WAIT_S (7200), LIMIT_S (5400: the scoring is stopped after that long, and goes on next time),
+# WEIGHTS (/mnt/scratch/gabriel/htr/quality/finetune_long/final), GPU (2).
 cd /home/gabriel/Desktop/diffu2 || exit 1
 LOG=runs/htr/kumo_score_v2.log
 log() { echo "[$(date '+%F %T')] $*" | tee -a $LOG; }
-OUT=${OUT:-/mnt/scratch/gabriel/htr/quality/scores_v2}; mkdir -p "$OUT"
+OUT=${OUT:-/mnt/scratch/gabriel/htr/quality/scores_v2}; mkdir -p "$OUT"; GPU=${GPU:-2}
+WEIGHTS=${WEIGHTS:-/mnt/scratch/gabriel/htr/quality/finetune_long/final}; ls "$WEIGHTS"/kumo_*.pt > /dev/null 2>&1 || WEIGHTS=
 [ -f "$OUT/DONE" ] && { log "$OUT/DONE is there: nothing to do"; exit 0; }
 for _ in $(seq $(( ${WAIT_S:-7200} / 30 ))); do tmux has-session -t =columns 2>/dev/null || break; sleep 30; done
 tmux has-session -t =columns 2>/dev/null && log "the columns refresh still runs: scoring the scans that have a reading in scans.lance now, the rest next time"
-log "scoring into $OUT ($(ls "$OUT"/part-*.parquet 2>/dev/null | wc -l) parts there); card $(nvidia-smi --query-gpu=memory.used --format=csv,noheader -i 2)"
-ONLY_READ=1 CUDA_VISIBLE_DEVICES=2 OMP_NUM_THREADS=1 NUMPY_MADVISE_HUGEPAGE=0 ARROW_DEFAULT_MEMORY_POOL=system nice -n 10 \
+log "scoring into $OUT ($(ls "$OUT"/part-*.parquet 2>/dev/null | wc -l) parts there); weights: ${WEIGHTS:-pretrained}; GPU $GPU $(nvidia-smi --query-gpu=memory.used --format=csv,noheader -i $GPU)"
+ONLY_READ=1 WEIGHTS=$WEIGHTS CUDA_VISIBLE_DEVICES=$GPU OMP_NUM_THREADS=1 NUMPY_MADVISE_HUGEPAGE=0 ARROW_DEFAULT_MEMORY_POOL=system nice -n 10 \
   timeout "${LIMIT_S:-5400}" /mnt/scratch/gabriel/envs/sdm/bin/python runs/htr/curate/prototypes/quality_score_v2.py "$OUT" >> $LOG 2>&1
 status=$?
 [ $status = 0 ] && ! tmux has-session -t =columns 2>/dev/null && date '+%F %T' > "$OUT/DONE"

@@ -1,0 +1,28 @@
+[2026-12-03 08:15:26] building the 512-page set (CPU)
+512 pages in /home/gabriel/Desktop/diffu2/runs/htr/rl_control_data/rl_control.train.jsonl
+[2026-12-03 08:15:29] building the 512-page set (CPU)
+512 pages in /home/gabriel/Desktop/diffu2/runs/htr/rl_control_data/rl_control.train.jsonl
+[2026-12-03 08:28:25] building the 512-page set (CPU)
+512 pages in /home/gabriel/Desktop/diffu2/runs/htr/rl_control_data/rl_control.train.jsonl
+[2026-12-03 08:28:29] waiting for 'pool_v5 read:' in runs/htr/pool_rest_read.log
+[2026-12-03 08:39:14] building the 512-page set (CPU)
+512 pages in /home/gabriel/Desktop/diffu2/runs/htr/rl_control_data/rl_control.train.jsonl
+[2026-12-03 23:49:34] building the 512-page set (CPU)
+512 pages in /home/gabriel/Desktop/diffu2/runs/htr/rl_control_data/rl_control.train.jsonl
+[2026-12-03 23:49:37] GPU 0: 121 MiB
+[2026-12-03 23:49:37] probe: 30 steps of the same settings (rl-control-probe-1203-2349)
+[2026-12-03 23:51:38] probe, as the trainer says: trainable parameters by part: {'vision_encoder': 0, 'adapter': 0, 'mtp_head': 0, 'decoder': 189722624}; training pages: 512 (0 left out: answers past 8744)
+[2026-12-03 23:51:38] probe: 110.5 s for 30 steps (3.68 s a step): 3871 steps fill 14261 s
+[2026-12-03 23:51:39] training rl-control-1203-2349: 3840 steps of 16 pages (120 passes over the 512), lr 1e-6 constant, a checkpoint every 256; to be read at: 256 1536 2816 3840
+[2026-12-04 03:47:16] trained in 235 min (pilot 2b's GRPO loop: 237 min)
+[2026-12-04 03:47:16] eval rlctl_1203_2349_s256
+[2026-12-04 04:03:07] eval rlctl_1203_2349_s256 done
+[2026-12-04 04:03:07] eval rlctl_1203_2349_s1536
+[2026-12-04 04:18:48] eval rlctl_1203_2349_s1536 done
+[2026-12-04 04:18:48] eval rlctl_1203_2349_s2816
+[2026-12-04 04:36:37] eval rlctl_1203_2349_s2816 done
+[2026-12-04 04:36:37] eval rlctl_1203_2349_s3840
+[2026-12-04 04:52:48] eval rlctl_1203_2349_s3840 done
+[2026-12-04 04:52:53] eval rlctl_1203_2349_s256 on all 974 dev pages
+[2026-12-04 05:12:47] eval rlctl_1203_2349_s3840 on all 974 dev pages
+[2026-12-04 05:35:05] compared: /mnt/scratch/gabriel/htr/rlvr/eval/sft_vs_rlctl_1203_2349_s*.txt, /mnt/scratch/gabriel/htr/rlvr/eval/pilot2b_s256_vs_rlctl_1203_2349_s*.txt, /mnt/scratch/gabriel/htr/rlvr/eval/dev974_*_vs_rlctl_1203_2349_s*.txt

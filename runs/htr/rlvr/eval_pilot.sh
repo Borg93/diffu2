@@ -29,7 +29,7 @@ FRACTION=${FRACTION:-0.25}
 SKIP=${SKIP:-}
 SPLITS=${SPLITS:-test monitor}   # the splits read (e.g. "monitor" for a dev-only bundle)
 
-export CUDA_VISIBLE_DEVICES=2              # the only GPU that is ours
+export CUDA_VISIBLE_DEVICES=${GPU:-2}       # GPU 2 is the only one that is ours, unless GPU says another is for now
 export PYTHONPATH=/mnt/scratch/gabriel/src/Nemotron/src:$HERE
 export HTR_RLVR_CONFIG=$HERE/grpo_htr.yaml  # htr_evaluate's engine limits and the reward's loop detector, as pilot 1
 export OMP_NUM_THREADS=1 VLLM_USE_FLASHINFER_SAMPLER=0
@@ -61,7 +61,7 @@ if [[ $SKIP != *served* ]]; then
     exit 1
   fi
   echo "== vLLM server of $VIEW on port $PORT (log $OUT/serve.log)"
-  GPU=2 PORT=$PORT DRAFT=0 FRACTION=$FRACTION bash "$REPO/runs/htr/parse_serve.sh" "$VIEW" > "$OUT/serve.log" 2>&1 &
+  GPU=${GPU:-2} PORT=$PORT DRAFT=0 FRACTION=$FRACTION bash "$REPO/runs/htr/parse_serve.sh" "$VIEW" > "$OUT/serve.log" 2>&1 &
   SERVER=$!
   trap 'kill "$SERVER" 2> /dev/null || true; wait "$SERVER" 2> /dev/null || true' EXIT
   for _ in $(seq 240); do

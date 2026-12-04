@@ -485,7 +485,8 @@ SGLang Diffusion server with SageAttention and our plugin (section 13): 60.4-60.
 the same bytes every run. SageAttention is the one change found that is faster and loses nothing; our own pipeline has
 no SageAttention, so at the same quality it takes about 75 s a page.
 
-Not measured: more than one GPU (SGLang's roles on different GPUs, the guided and unguided pass on two GPUs), and any
+More than one GPU was measured on 3 Dec (section 13, "More than one GPU, measured": 63 s a page on each of two and
+three GPUs; 33.8 s a page with the two passes of a step on a GPU each). Not measured: more than one machine, and any
 other card than the RTX PRO 6000.
 
 Other engines: vLLM (vLLM-Omni) and TensorRT-LLM's VisualGen have no MOSS-Image model with a sample page; VisualGen's
@@ -623,7 +624,7 @@ run file ──> diffu-run (Ray Data)                         SGLang Diffusion (
   decoder turns the result into the image (about 1 %). So a deployment has one encoder, as many denoisers as it has
   GPUs for them, and one decoder. `diffu-run` talks to the head as to one server.
 
-**What is verified, and what is not** (1 and 3 Dec 2026, all on one machine with one GPU):
+**What is verified, and what is not** (1 and 3 Dec 2026 on one GPU; the evening of 3 Dec on two and three GPUs of one machine):
 
 | | State |
 |---|---|
@@ -635,9 +636,39 @@ run file ──> diffu-run (Ray Data)                         SGLang Diffusion (
 | What happens when a process stops: a process of the front, a denoiser between pages and in the middle of one, a denoiser that is not up, a stop with a page in flight | verified 3 Dec in containers ("When something stops", below) |
 | `diffu-run` while its server is away: the front stopped and started again in the middle of a run | verified 3 Dec: 4 pages with two actors, none failed, the same bytes |
 | A Kubernetes cluster (`deploy/sglang/`) | **not applied to one**: the manifests' pods are verified as Docker containers only |
-| Roles on different GPUs or machines, and the pages an hour of several denoisers | **not verified** (one free GPU here) |
-| The guided and unguided pass of a step on two GPUs at once | not verified |
+| Roles on different GPUs, and the pages an hour of several denoisers | verified 3 Dec on two and on three GPUs of one machine, all 40 test pages each, every page byte for byte the page of 1 Dec ("More than one GPU, measured", below). Different **machines**: not verified |
+| The guided and unguided pass of a step on two GPUs at once | verified 3 Dec: 40 pages, the same bytes, 33.8 s a page for 61.8 ("More than one GPU, measured", below) |
 | Inside diffu-batch | not built: see the end of this section |
+
+### More than one GPU, measured
+
+3 Dec 2026, three RTX PRO 6000 of one workstation, the image `diffu-sglang:once` in containers run as the manifests'
+pods, pages drawn through `diffu-run` (28 steps, guidance 2.0), each compared with the bytes stored on 1 Dec
+(`runs/htr/sglang_two_gpu.sh`, `runs/htr/sglang_three_gpu.sh`; log `runs/htr/guide_check.log`).
+
+| Layout | GPUs | Pages | Seconds a page (median) | Pages an hour, the whole run | The same bytes |
+|---|---|---|---|---|---|
+| One server (`server.yaml`), one actor | 1 | 4 | 61.8 | 53 (58 once it runs) | 4 of 4 |
+| Front and one further denoiser (`disaggregated.yaml`), two actors | 2 | 40 | 63.3 | 110 | 40 of 40 |
+| Front and two further denoisers, three actors | 3 | 40 | 62.9 | 159 | 40 of 40 |
+| Front and one further denoiser, **four** actors | 2 | 12 | 118.7 | 108 | 12 of 12 |
+| One server on two GPUs, a pass of each step on each (`--num-gpus 2 --enable-cfg-parallel true`), one actor | 2 | 40 | 33.8 | 104 | 40 of 40 |
+
+- **Each further denoiser adds a GPU of drawing, at no cost a page:** 63 s a page on every GPU with two and with
+  three (one server alone: 62). The head handed the pages out evenly (20 and 20; 14, 13 and 13). The whole run's
+  pages an hour include the start of Ray and the first page of each denoiser (15 s longer: the kernels' compile);
+  over a long campaign two GPUs draw 114 pages an hour and three 172.
+- **More actors than denoisers gain nothing:** with two pages at a denoiser at once each takes twice as long
+  (119 s). Keep one actor a denoiser.
+- **The two passes of a step on a GPU each** (the guided and the unguided pass; SGLang's CFG parallelism, which its
+  MOSS-Image pipeline supports and our plugin leaves alone when `guidance_stop` is 1): a page in 33.8 s, 1.83 times
+  as fast as on one GPU, the same bytes. Two GPUs then draw 106 pages an hour where two denoisers draw 114: use it
+  when one page must come back fast (a person waiting), and denoisers when a campaign must end soon. It is one
+  server process (`server.yaml`'s command with the two options and two GPUs in one pod); it is not in the manifests.
+- **Memory:** a further denoiser held 14 to 16 GiB of its GPU. The front's GPU, which here also held the run's
+  actors (each loads 6 to 8 GiB), reached 92 GiB of 96 with two actors over 40 pages: in a cluster give the actors
+  another GPU than the front's, or expect the front's GPU to be full. The server on two GPUs: 53 and 40 GiB.
+- Not measured: roles on different machines (Mooncake over a real network), and more than three GPUs.
 
 ### What the plugin changes
 
@@ -1059,7 +1090,7 @@ holds no SGLang. Two ways in; the first is the one `deploy/sglang/` is written f
 **A campaign as clients of long-lived servers.** The servers are applied once (`disaggregated.yaml` or
 `server.yaml`) and stay up; a campaign's pods draw nothing themselves. It needs:
 
-1. **This repository at `ff47b6d` or later in the inference image** (the SGLang engine of `diffu-run`), built for the
+1. **This repository at `125796d` or later in the inference image** (the SGLang engine of `diffu-run`), built for the
    cluster's architecture. The image diffu-batch pins today is an older fork without it.
 2. **The pod's runner** adding `--sglang-url <the Service>` to `diffu-run`'s arguments when the model file's `draw:`
    says `engine: sglang`, with as many actors as the servers draw pages at once (`--gpus 1 --actors-per-gpu N`).

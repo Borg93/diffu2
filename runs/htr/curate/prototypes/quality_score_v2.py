@@ -18,6 +18,10 @@ reading, the ones never read without).
 Beside another job on the card: ``GPU_FRACTION`` is the share of the card's memory this process may take (over it,
 it ends with out-of-memory itself instead of taking the other job's) and ``BATCH`` the scans scored at once (50,000).
 Each progress line says the most GPU memory the process has held.
+
+``WEIGHTS=DIR`` (CURATION E80): a target whose fine-tuned weights DIR holds (``kumo_bad.pt``, ``kumo_cer_matched.pt``,
+written by quality_finetune.py --final) is scored with them; the other with the pretrained model. The model here
+holds both tasks' networks (``models.classification.*``, ``models.regression.*``); a file holds one task's.
 """
 import os, sys, time, warnings
 
@@ -40,6 +44,21 @@ def tidy(frame: pd.DataFrame) -> pd.DataFrame:
     return frame
 
 
+def load_finetuned(model: "sdm.models.KumoTabular", folder: Path) -> list[str]:
+    """Each task's fine-tuned weights that ``folder`` holds, loaded into ``model``; the targets they are for."""
+    loaded = []
+    for target, task in (("bad", "classification"), ("cer_matched", "regression")):
+        path = folder / f"kumo_{target}.pt"
+        if not path.exists(): continue
+        state = torch.load(path, map_location="cpu")  # a one-task model's keys carry the task too
+        assert all(key.startswith(f"models.{task}.") for key in state), [k for k in state if not k.startswith(f"models.{task}.")][:3]
+        result = model.load_state_dict(state, strict=False)
+        assert not result.unexpected_keys, result.unexpected_keys[:3]
+        assert all(not key.startswith(f"models.{task}.") for key in result.missing_keys), [k for k in result.missing_keys if k.startswith(f"models.{task}.")][:3]
+        loaded.append(target)
+    return loaded
+
+
 if __name__ == "__main__":
     out = Path(sys.argv[1]); out.mkdir(parents=True, exist_ok=True); limit = int(sys.argv[2]) if len(sys.argv) > 2 else None
     if os.environ.get("GPU_FRACTION"): torch.cuda.set_per_process_memory_fraction(float(os.environ["GPU_FRACTION"]))
@@ -48,6 +67,7 @@ if __name__ == "__main__":
     print("context:", n, "scans,", int(context.read_disagreement.notna().sum()), "with read_disagreement", flush=True)
     done = {i for part in out.glob("part-*.parquet") for i in pd.read_parquet(part, columns=["image"]).image}
     scans = lance.dataset("runs/htr/curate/scans.lance"); model = sdm.models.KumoTabular(device="cuda"); start = time.time(); scored = 0
+    if os.environ.get("WEIGHTS"): print("fine-tuned weights of", os.environ["WEIGHTS"], "loaded for:", load_finetuned(model, Path(os.environ["WEIGHTS"])) or "no target (none there)", flush=True)
     for batch in scans.to_batches(columns=["image"] + NUM + CAT + READER, filter=WHICH, batch_size=BATCH):
         rows = tidy(batch.to_pandas()); rows = rows[~rows.image.isin(done)]
         if not len(rows): continue

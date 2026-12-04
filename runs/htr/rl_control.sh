@@ -23,7 +23,8 @@
 #   DRY=1 bash runs/htr/rl_control.sh                         builds the set, prints the run htr-train would write; no GPU
 # Environment: STEPS (skip the probe), BUDGET_S (14261), LR (1e-6), SCHED (constant), COORD (10), BATCH (16), PROBE_STEPS (30),
 # MARK_FILE + MARK_TEXT (wait for this line in this file instead), RESTART (1: start the pool read again at the end).
-# GPU 2 only. Never closed while it trains (the training resumes by its command.sh, never with --ignore_data_skip).
+# GPU (2): the card. On another than GPU 2 (3 Dec, evening: GPUs 0 and 1 are free until 4 Dec 09:00) the pool read
+# is neither paused nor started again. Never closed while it trains (the training resumes by its command.sh, never with --ignore_data_skip).
 # Log: runs/htr/rl_control.log
 cd /home/gabriel/Desktop/diffu2 || exit 1
 LOG=runs/htr/rl_control.log; D=runs/htr/rl_control_data
@@ -31,7 +32,7 @@ log() { echo "[$(date '+%F %T')] $*" | tee -a $LOG; }
 E2=/mnt/scratch/gabriel/htr/rlvr/eval; PY=/mnt/scratch/gabriel/envs/parse_rlvr/venv/bin/python
 V=/mnt/scratch/gabriel/envs/parse_rlvr/venv; export CUDA_HOME=$V/lib/python3.13/site-packages/nvidia/cu13; export PATH=$CUDA_HOME/bin:$V/bin:$PATH
 SFT=runs/htr/nemotron-parse-selftrain-finetune2/output/checkpoint-3000
-BUDGET_S=${BUDGET_S:-14261}; LR=${LR:-1e-6}; SCHED=${SCHED:-constant}; COORD=${COORD:-10}; BATCH=${BATCH:-16}; PROBE_STEPS=${PROBE_STEPS:-30}; EVERY=256
+export GPU=${GPU:-2}; [ "$GPU" = 2 ] || export BORROWED=1; BUDGET_S=${BUDGET_S:-14261}; LR=${LR:-1e-6}; SCHED=${SCHED:-constant}; COORD=${COORD:-10}; BATCH=${BATCH:-16}; PROBE_STEPS=${PROBE_STEPS:-30}; EVERY=256
 STAMP=$(date +%m%d-%H%M); NAME=rl-control-$STAMP; EV=rlctl_$(date +%m%d_%H%M)
 # A control begun and not ended (a reboot, a stop) goes on under its own name and step count, which $D/STATE holds:
 # train_pages.sh then resumes the run from its command.sh. One that ran to its end ($D/DONE) is not run again.
@@ -88,11 +89,14 @@ if [ "${NOWAIT:-0}" != 1 ]; then
   if [ -n "${MARK_FILE:-}" ]; then log "waiting for '$MARK_TEXT' in $MARK_FILE"; until grep -q "$MARK_TEXT" "$MARK_FILE" 2>/dev/null; do sleep 60; done
   else log "waiting for the pool read to end (tmux poolread)"; while tmux has-session -t =poolread 2>/dev/null; do sleep 60; done; fi
 fi
-log "pausing the pool read: pool_v5 $(wc -l < runs/htr/curate/pool_read/pool_v5_vllm.jsonl) pages"
-tmux kill-session -t =poolread 2>/dev/null; tmux kill-window -t htr:parse2 2>/dev/null; sleep 60
-log "GPU 2: $(nvidia-smi --query-gpu=memory.used --format=csv,noheader -i 2)"
+if [ "$GPU" = 2 ]; then
+  log "pausing the pool read: pool_v5 $(wc -l < runs/htr/curate/pool_read/pool_v5_vllm.jsonl) pages"
+  tmux kill-session -t =poolread 2>/dev/null; tmux kill-window -t htr:parse2 2>/dev/null; sleep 60
+fi
+log "GPU $GPU: $(nvidia-smi --query-gpu=memory.used --format=csv,noheader -i $GPU)"
 
 restart() {
+  [ "$GPU" = 2 ] || return 0
   [ "${RESTART:-1}" = 1 ] || { log "the pool read is not started again (RESTART=0)"; return; }
   sleep 30; tmux has-session -t =htr 2>/dev/null || tmux new-session -d -s htr
   tmux new-session -d -s poolread "SERVE=/mnt/scratch/gabriel/htr/serve/parse-selftrain2-draftv1 SEQS=128 DRAFT=16 bash runs/htr/pool_rest_read.sh 2>&1 | tee -a runs/htr/pool_rest_read.log"
@@ -102,7 +106,7 @@ restart() {
 if [ -z "${STEPS:-}" ]; then
   P=rl-control-probe-$STAMP; spec $P $PROBE_STEPS 0 none
   log "probe: $PROBE_STEPS steps of the same settings ($P)"
-  RETRIES=0 GPUS=2 bash packages/htr_train/lion_data_prep/train_pages.sh $D/$P.yaml $P > $D/$P.log 2>&1
+  RETRIES=0 GPUS=$GPU bash packages/htr_train/lion_data_prep/train_pages.sh $D/$P.yaml $P > $D/$P.log 2>&1
   RUNTIME=$(grep -o "'train_runtime': '\?[0-9.eE+-]*" $D/$P.log | tail -n 1 | sed "s/.*: '\?//" | python3 -c "import sys; t = sys.stdin.read().strip(); print(float(t) if t else '')" 2>/dev/null)
   log "probe, as the trainer says: $(grep -o "trainable parameters by part: {[^}]*}" $D/$P.log | tail -n 1); $(grep -o "training pages: [^\\]*" $D/$P.log | tail -n 1 | cut -c1-80)"
   [ -n "$RUNTIME" ] || { log "probe FAILED (no train_runtime): $(tail -n 3 $D/$P.log | cut -c1-300)"; restart; exit 1; }
@@ -114,7 +118,7 @@ POINTS=$(python3 -c "import math, sys; n = int(sys.argv[1]) // int(sys.argv[2]);
 spec $NAME $STEPS $EVERY trackio; echo "$NAME $EV $STEPS" > $D/STATE
 log "training $NAME: $STEPS steps of $BATCH pages ($(( STEPS * BATCH / 512 )) passes over the 512), lr $LR $SCHED, a checkpoint every $EVERY; to be read at: $POINTS"
 T0=$(date +%s)
-if GPUS=2 bash packages/htr_train/lion_data_prep/train_pages.sh $D/$NAME.yaml $NAME > $D/$NAME.train.log 2>&1; then
+if GPUS=$GPU bash packages/htr_train/lion_data_prep/train_pages.sh $D/$NAME.yaml $NAME > $D/$NAME.train.log 2>&1; then
   log "trained in $(( ($(date +%s) - T0) / 60 )) min (pilot 2b's GRPO loop: $(( BUDGET_S / 60 )) min)"
   ev() { log "eval $2"; runs/htr/rlvr/eval_pilot.sh "$1" "$2" > $E2/$2.log 2>&1 && log "eval $2 done" || log "eval $2 FAILED: $(tail -n 3 $E2/$2.log | cut -c1-300)"; }
   R=runs/htr/$NAME/output

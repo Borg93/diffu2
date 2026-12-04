@@ -22,7 +22,8 @@ are split once more by volume: four fifths to train on, one fifth to pick the st
 rows as context; step 0, the pretrained model, is a candidate, as the guide asks). The held-out fold is then predicted
 twice with the whole four folds as context and 8 estimators: by the pretrained model and by the picked weights. The
 pretrained model is loaded anew for every fold. Printed: AUC, average precision and the worst fold for both, and the
-gain with volumes drawn again 2,000 times; OUT_DIR holds every scan's two predictions and each fold's log.
+gain with volumes drawn again 2,000 times; OUT_DIR holds every scan's two predictions, each fold's log and, when all
+five folds were compared, TARGET_summary.json (the numbers above, which kumo_finetune_gpu.sh decides by).
 
 ``--final`` fine-tunes once on all the scans (a fifth of the volumes held out to pick the step) and saves the weights
 (OUT_DIR/kumo_TARGET.pt) for quality_score_v2.py: only worth running if the folds say fine-tuning wins.
@@ -276,12 +277,14 @@ def metric(scores: np.ndarray, index: np.ndarray, which: str) -> float:
 
 
 everything = np.arange(done.sum())
+summary: dict[str, object] = {"target": args.target, "lr": args.lr, "steps": args.steps, "episodes": args.episodes, "scans": int(done.sum()), "steps_kept": picked_steps}
 for which in ("AUC", "AP") if KIND == "categorical" else ("Spearman",):
     gains = []
     for _ in range(2000):
         draw = np.concatenate([where[v] for v in rng.choice(names, len(names))])
         if KIND == "numerical" or 0 < y[draw].sum() < len(draw):
             gains.append(metric(b, draw, which) - metric(a, draw, which))
+    summary[which] = {"pretrained": float(metric(a, everything, which)), "finetuned": float(metric(b, everything, which)), "gain": float(np.mean(gains)), "low": float(np.percentile(gains, 2.5)), "high": float(np.percentile(gains, 97.5))}
     say(f"{which}: pretrained {metric(a, everything, which):.3f}, fine-tuned {metric(b, everything, which):.3f}; gain {np.mean(gains):+.3f} (95 % {np.percentile(gains, 2.5):+.3f} to {np.percentile(gains, 97.5):+.3f}, volumes drawn again)")
 if KIND == "categorical":
     for label, scores in (("pretrained", a), ("fine-tuned", b)):
@@ -289,5 +292,7 @@ if KIND == "categorical":
         found = np.cumsum(y[order]) / y.sum()
         n = len(y)
         say(f"{label}: the worst-scored 10/20/30 % hold {found[n // 10]:.0%}/{found[n // 5]:.0%}/{found[3 * n // 10]:.0%} of the bad scans; log loss {log_loss(y, np.clip(scores, 1e-6, 1 - 1e-6)):.4f}")
+if int(done.sum()) == len(m):  # every fold compared: what kumo_finetune_gpu.sh decides by
+    (args.out / f"{args.target}_summary.json").write_text(json.dumps(summary), encoding="utf-8")
 say(f"steps kept in the folds: {picked_steps} of {args.steps}; scans compared {int(done.sum())}")
 os._exit(0)
