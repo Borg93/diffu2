@@ -1083,6 +1083,14 @@ available"). The environment is `/mnt/scratch/gabriel/envs/sglang_100`.
   with `skip_abort` added to `CUDA_COREDUMP_GENERATION_FLAGS` the kernel in flight fails instead ("unspecified launch
   failure"). Our server was drawing a page when asked: the page was lost and the server gone. Ask the process that
   holds the GPU memory (the worker, not `sglang serve`'s first process, whose dump holds "No CUDA kernels").
+- **Which GPU kernel failed, when the GPU itself reports an error: safe to leave on.** `SGLANG_CUDA_COREDUMP=1` with
+  `SGLANG_CUDA_COREDUMP_DIR=<folder>` (the incident-triage skill's reference; in 0.5.23, and the diffusion worker
+  takes it: it imports `sglang.srt.environ`, which sets NVIDIA's `CUDA_ENABLE_COREDUMP_ON_EXCEPTION` and the dump's
+  file before CUDA starts). Nothing happens until a GPU error. Tried 4 Dec with a deliberate one (an index out of
+  range) in a process started as the worker is: a 42 MB dump in the folder, in which `cuda-gdb` names the kernel
+  (`indexSelectSmallIndex`, "Assertion failed"), and the process aborted (exit 134), as it would have ended on the
+  error anyway. Not tried with the whole server. Without the folder named the dumps go to
+  `/tmp/sglang_cuda_coredumps`, which a pod loses with its container.
 - **Stopping.** SIGTERM, as Kubernetes sends: a role of a split server ended 4 s after it, and had not ended 9
   minutes after SIGINT (Ctrl-C). Then wait for the GPU memory to be given back: "SIGKILL alone ... leaves its GPU
   memory charged to the dead process".
