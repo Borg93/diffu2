@@ -41,10 +41,16 @@ cer() { CUDA_VISIBLE_DEVICES=2 OMP_NUM_THREADS=1 $HFPY -m diffu_htr_train.nemotr
 
 # arm NAME CONFIG TESTDIR: train, dev CER, test read, score, compare
 arm() {
-  local name=$1 spec=$2 T=runs/htr/nemotron_parse/$3 R=runs/htr/$1
+  local name=$1 spec=$2 T=runs/htr/nemotron_parse/$3 R=runs/htr/$1 busy=runs/htr/$1.BUSY
+  # 4 Dec: gpu1_finetune.sh may run this arm on GPU 1 while that card's owner is away: wait for it, never train twice
+  while [ -e $busy ] && grep -q gpu1_finetune "/proc/$(cat $busy)/cmdline" 2>/dev/null; do
+    log "$name: gpu1_finetune.sh works on it (process $(cat $busy)): waiting"; sleep 300
+  done
   [ -e $R/CHAIN_DONE ] && { log "$name: done before, skipped"; return 0; }
   if [ ! -e $R/TRAINED ]; then
     log "$name: training (the dev CER of each checkpoint beside it)"
+    # a run begun on GPU 1 and given back resumes here: its steps.sh names the card
+    [ -f $R/steps.sh ] && sed -i 's/^export CUDA_VISIBLE_DEVICES=.*/export CUDA_VISIBLE_DEVICES=2/' $R/steps.sh
     GPUS=2 bash $L/train_pages.sh $spec $name >> runs/htr/$name.train.log 2>&1 & TRAIN=$!
     # The scorer exits a minute after it has nothing to score, so it never holds GPU 2 while train_pages.sh waits
     # for a free GPU before a retry (a scorer that lived on would hold a CUDA context and block that retry forever).
