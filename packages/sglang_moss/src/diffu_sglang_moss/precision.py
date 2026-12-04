@@ -12,7 +12,14 @@ embedders, the text refiner, the time embedding, the modulations, the norms and 
   ``swizzled``, ``unswizzled``): the plugin's environment has no ``diffu_moss``, and a copy kept identical lets SGLang
   draw on CPU bit for bit what our pipeline draws with ``quantize_linears(transformer, DIT_LINEARS)``.
 
-Inputs are quantized by plain torch ops. Under ``torch.compile`` Inductor fuses them into the region; on a GPU outside a
+- ``convrot_int8`` (4 Dec 2026, an experiment): :class:`ConvRotInt8Linear`, SGLang's own ConvRot INT8 (its
+  ``--quantization convrot_int8``, which its MOSS-Image DiT refuses): the weight rotated by a group-wise Hadamard
+  transform and held as int8 with one scale an output row; at every call SGLang's fused op rotates and quantizes the
+  input a row at a time, multiplies in int8 and returns bfloat16. The op is SGLang's JIT kernel
+  (``sglang.kernels.ops.gemm.convrot_int8``, built by nvcc on a machine's first use): a GPU only, so nothing on the
+  CPU compares it with our pipeline, which has no such layer.
+
+MXFP8's inputs are quantized by plain torch ops. Under ``torch.compile`` Inductor fuses them into the region; on a GPU outside a
 compiled region they run as their own small compiled function (built on the first call, dynamic in the token count),
 since a dozen separate kernels over the activations would cost more than the faster GEMM saves. Away from a GPU (on the
 CPU, in tests) MXFP8's product is emulated in fp32 from the same blocks, as ``diffu_moss.mxfp8`` does.
@@ -52,6 +59,7 @@ class DitPrecision(StrEnum):
 
     BF16 = "bf16"
     MXFP8 = "mxfp8"
+    CONVROT_INT8 = "convrot_int8"
 
 
 def dit_precision() -> DitPrecision:
@@ -242,8 +250,91 @@ class MXFP8Linear(QuantizedLinear):
         return f"in_features={self.in_features}, out_features={self.out_features}, out_dtype={self.out_dtype}, mxfp8"
 
 
-LAYERS: dict[DitPrecision, tuple[type[MXFP8Linear], Callable[[int, int], bool], tuple[int, int]]] = {
+CONVROT_GROUP = 256  # inputs a Hadamard rotation: SGLang's default (its ConvRotInt8Config)
+CONVROT_OUTPUT_ALIGNMENT = 8  # SGLang's JIT op takes outputs in multiples of 8
+CONVROT_OLDEST = (9, 0)  # the oldest compute capability SGLang's op is written for (it names 9.0, 10.0, 12.0, 12.1)
+
+
+def fits_convrot(in_features: int, out_features: int) -> bool:
+    """Whether a linear layer of these widths can compute as ConvRot INT8: whole rotation groups, aligned outputs."""
+    return in_features % CONVROT_GROUP == 0 and out_features % CONVROT_OUTPUT_ALIGNMENT == 0
+
+
+class ConvRotInt8Linear(QuantizedLinear):
+    """A joint-block projection as SGLang's ConvRot INT8 linear: ``quantized`` (the rotated weight, int8,
+    ``[out_features, in_features]``) and ``scale`` (one float32 an output row, held as its bytes so that a later
+    ``.to(dtype)`` leaves it alone).
+
+    Raises:
+        ValueError: From the constructor, if the widths do not fit (:func:`fits_convrot`).
+        RuntimeError: From ``from_linear``, if SGLang's op cannot run on this GPU or did not build; from ``forward``
+            away from a GPU.
+    """
+
+    quantized: Tensor
+    scale: Tensor
+
+    def __init__(
+        self, in_features: int, out_features: int, *, bias: bool, out_dtype: torch.dtype, device: torch.device
+    ) -> None:
+        super().__init__(in_features, out_features, bias=bias, out_dtype=out_dtype)
+        if not fits_convrot(in_features, out_features):
+            raise ValueError(
+                f"a ConvRot INT8 layer takes a multiple of {CONVROT_GROUP} inputs and of "
+                f"{CONVROT_OUTPUT_ALIGNMENT} outputs, not {in_features} and {out_features}"
+            )
+        self.register_buffer("quantized", torch.empty(out_features, in_features, dtype=torch.int8, device=device))
+        self.register_buffer("scale", torch.empty(out_features * 4, dtype=torch.uint8, device=device))
+
+    @classmethod
+    def from_linear(cls, linear: nn.Linear) -> Self:
+        """``linear`` rotated and quantized by SGLang's op, kept on its device, its product in its weight's dtype."""
+        from sglang.kernels.ops.gemm.convrot_int8 import convrot_rotate_quantize_activation  # noqa: PLC0415
+        from sglang.multimodal_gen.runtime.layers.quantization.convrot_int8_jit import (  # noqa: PLC0415
+            jit_convrot_unavailable_reason,
+        )
+
+        reason = jit_convrot_unavailable_reason()  # builds the op on a machine's first use
+        if reason is not None:
+            raise RuntimeError(f"SGLang's ConvRot INT8 op cannot run here: {reason}")
+        weight = linear.weight
+        layer = cls(
+            linear.in_features,
+            linear.out_features,
+            bias=linear.bias is not None,
+            out_dtype=weight.dtype,
+            device=weight.device,
+        )
+        with torch.no_grad():
+            rows = weight.detach().to(_work_device(weight)).to(torch.bfloat16).contiguous()
+            quantized, scale = convrot_rotate_quantize_activation(rows, CONVROT_GROUP)
+            layer.quantized.copy_(quantized)
+            layer.scale.copy_(scale.reshape(-1).to(torch.float32).contiguous().view(torch.uint8))
+        return layer
+
+    @override
+    def forward(self, x: Tensor) -> Tensor:
+        from sglang.kernels.ops.gemm.convrot_int8 import convrot_int8_fused_linear  # noqa: PLC0415
+
+        rows = self._rows(x)
+        if not rows.is_cuda:
+            raise RuntimeError("ConvRot INT8 computes on a GPU only (SGLang's JIT op)")
+        out = convrot_int8_fused_linear(
+            rows.to(torch.bfloat16), self.quantized, self.scale.view(torch.float32), None, CONVROT_GROUP
+        )
+        return self._shaped(out.to(self.out_dtype), x)
+
+    @override
+    def extra_repr(self) -> str:
+        return (
+            f"in_features={self.in_features}, out_features={self.out_features}, out_dtype={self.out_dtype}, "
+            f"convrot_int8 (group {CONVROT_GROUP})"
+        )
+
+
+LAYERS: dict[DitPrecision, tuple[type[QuantizedLinear], Callable[[int, int], bool], tuple[int, int]]] = {
     DitPrecision.MXFP8: (MXFP8Linear, fits_mxfp8, BLACKWELL),
+    DitPrecision.CONVROT_INT8: (ConvRotInt8Linear, fits_convrot, CONVROT_OLDEST),
 }
 
 

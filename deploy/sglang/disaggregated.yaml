@@ -183,7 +183,9 @@ spec:
               pids=(); stopping=0
               role() {  # role NAME ARGUMENT ...: one sglang process in the background, its log lines marked with NAME
                 local name=$1; shift
-                sglang serve $COMMON "$@" --log-level info > >(sed -u "s/^/[$name] /") 2>&1 &
+                # --strict-ports: a role that finds its port taken ends, where without it it moves to another port
+                # and the head drops it ("unknown work_endpoint ... dropping registration", measured 4 Dec)
+                sglang serve $COMMON "$@" --strict-ports true --log-level info > >(sed -u "s/^/[$name] /") 2>&1 &
                 pids+=($!)
               }
               trap 'stopping=1; kill -TERM "${pids[@]}" 2>/dev/null' TERM INT
@@ -194,7 +196,7 @@ spec:
               role denoiser --disagg-role denoiser --disagg-instance-id 0 --disagg-server-addr "tcp://$SELF:31000" \
                   --disagg-p2p-hostname "$SELF" --scheduler-port 31120 --master-port 31520 --num-gpus 1 --base-gpu-id 0
               role head --disagg-role server --scheduler-port 31000 --host 0.0.0.0 --port 30000 \
-                  --output-path "" --input-save-path "" \
+                  --output-path "" --input-save-path "" --enable-metrics true \
                   --encoder-urls "tcp://$SELF:31110" --denoiser-urls "$urls" --decoder-urls "tcp://$SELF:31130" \
                   --disagg-timeout "$PAGE_TIMEOUT_SECONDS"
               wait -n "${pids[@]}"; code=$?
@@ -374,7 +376,8 @@ spec:
                 --disagg-role denoiser --disagg-instance-id "$(( ${HOSTNAME##*-} + 1 ))" \
                 --disagg-server-addr "tcp://diffu-sglang-front-0.diffu-sglang-front.${DOMAIN}:31000" \
                 --disagg-p2p-hostname "${HOSTNAME}.diffu-sglang-denoiser.${DOMAIN}" \
-                --scheduler-port 31120 --master-port 31520 --num-gpus 1 --base-gpu-id 0 --log-level info
+                --scheduler-port 31120 --master-port 31520 --num-gpus 1 --base-gpu-id 0 --strict-ports true \
+                --log-level info
           env:
             - name: MODEL_PATH
               value: /models/hf-<dit-name>

@@ -8,11 +8,14 @@ as JPEG (quality 95, as sglang_bench.py saves, for score_sglang.py) and prints o
 the error it got in place of a page (the HTTP status and the reply's start, or that no reply came) and after how long.
 
     python sglang_http_bench.py URL CAPTURE_DIR OUT_DIR [PAGES] ['<extra form fields as JSON>']
+
+FIRST_PAGE=K (4 Dec) draws pages K to PAGES-1 only: a run goes on after its first pages have been looked at.
 """
 
 import base64
 import io
 import json
+import os
 import sys
 import time
 from pathlib import Path
@@ -27,7 +30,7 @@ def main() -> None:
     extra = json.loads(sys.argv[5]) if len(sys.argv) > 5 else {}
     seeds = json.loads((captured / "seeds.json").read_text())
     out.mkdir(parents=True, exist_ok=True)
-    for k in range(pages):
+    for k in range(int(os.environ.get("FIRST_PAGE", "0")), pages):
         size = json.loads((captured / f"page_{k}.json").read_text())
         form = {
             "prompt": (captured / f"page_{k}.txt").read_text(encoding="utf-8"),

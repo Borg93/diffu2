@@ -144,7 +144,7 @@ class DiffuMOSSImageTransformer(MOSSImageTransformer):
     each ``[1 or B, latent_channels, h, w]`` on its own grid of any size (one row is shared by every sample).
 
     After its weights are loaded (``post_load_weights``) its joint-block projections compute in the precision
-    ``DIFFU_SGLANG_DIT_PRECISION`` names (:mod:`diffu_sglang_moss.precision`): bfloat16 by default, or MXFP8. A
+    ``DIFFU_SGLANG_DIT_PRECISION`` names (:mod:`diffu_sglang_moss.precision`): bfloat16 by default, MXFP8 or ConvRot INT8. A
     quantized DiT runs every request through the plugin's joint blocks (SGLang's ``_Block.forward`` reads its
     projections' ``weight``, which a quantized one does not have), whose ops are SGLang's. Before that, SGLang's
     fused norm kernels are put in the form that is compiled once for every page size

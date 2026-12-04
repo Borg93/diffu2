@@ -93,6 +93,15 @@ spec:
             - 0.0.0.0
             - --port
             - "30000"
+            # A taken port ends the start instead of the server moving to another one silently (measured 4 Dec: without
+            # it a second server on a taken 30087 served on 30129). It checks the scheduler's port as well, 5555 unless
+            # named, so that one is named: on dmlpai01 another user's process had 5555 and the start ended there.
+            - --scheduler-port
+            - "31000"
+            - --strict-ports
+            - "true"
+            - --enable-metrics  # GET /metrics on the same port, Prometheus text: pages waiting, in work, a page's seconds
+            - "true"
             - --output-path  # the server keeps no copy of the pages it draws
             - ""
             # nor of the sample pages it is sent: each is in a temporary folder for the length of its request. By

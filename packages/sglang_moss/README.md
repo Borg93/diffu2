@@ -11,8 +11,10 @@ thing of it is replaced in the running process, three Triton kernels by twins ma
   at timestep 0. Without references it is SGLang's forward. Its joint block runs SGLang's fused RMSNorm + modulation
   and gated residual on the two parts of the tokens that share a modulation.
 - `precision.py`: the precision of the DiT's joint-block projections for the whole server,
-  `DIFFU_SGLANG_DIT_PRECISION`: `bf16` (default, the DiT as loaded) or `mxfp8` (`diffu_moss.mxfp8`'s OCP MXFP8,
-  copied here; cuBLAS's block-scaled GEMM, Blackwell). SGLang refuses its own quantization for MOSS-Image, so
+  `DIFFU_SGLANG_DIT_PRECISION`: `bf16` (default, the DiT as loaded), `mxfp8` (`diffu_moss.mxfp8`'s OCP MXFP8,
+  copied here; cuBLAS's block-scaled GEMM, Blackwell) or `convrot_int8` (an experiment of 4 Dec: SGLang's own ConvRot
+  INT8 op, `sglang.kernels.ops.gemm.convrot_int8`, group 256; a GPU only, so no CPU test covers it; 44.8 s a page
+  against 60.9 s, docs/INFERENCE.md section 13). SGLang refuses its own quantization for MOSS-Image, so
   `DiffuMOSSImageTransformer` swaps the six projections of every joint block after loading (`post_load_weights`);
   embedders, text refiner, time embedding, modulations, norms and the head stay bf16. A quantized DiT runs every
   request through the plugin's joint blocks. The input is quantized by plain ops, run as a small compiled function on
