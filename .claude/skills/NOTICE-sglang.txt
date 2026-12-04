@@ -1,0 +1,28 @@
+SGLang's agent skills, copied into this project on 4 December 2026.
+
+Source:   https://github.com/sgl-project/sglang, folder .agents/skills
+Commit:   f5fc5e26a30bec7473a1aaed5e81a83fbe226b6a (main, 2026-12-04)
+Licence:  Apache-2.0 (LICENSE-sglang.txt beside this file)
+
+The 32 folders (every folder here except `lance`, which is this project's own):
+add-jit-kernel, add-sgl-kernel, babysit-pr-to-pass-ci, ci-test-audit, ci-workflow-guide, clean-startup-log,
+code-cleanup, compute-mamba-ratio, cookbook-add-model, cookbook-migrate-model, cookbook-review-pr, debug-cuda-crash,
+debug-distributed-hang, env-var-conventions, generate-profile, hybrid-cache-checkpoints, kernel-organization,
+kl-consistency-test, large-class-style, llm-torch-profiler-analysis, mechanical-refactor-verify, processor-mm-parity,
+processor-model-parity, rerun-test, scripted-runtime-notes, sglang-bisect-ci-regression, sglang-cherrypick,
+sglang-multi-graph-check, sglang-prod-incident-triage, sglang-runtime-context, speculative-naming, write-sglang-test.
+
+Changes made here: none to any file, except one marked paragraph ("Local note (diffu2; added here, not upstream
+text)") put after the frontmatter of 16 SKILL.md files whose instructions are unsafe as written on this machine or
+act on GitHub outside this project: generate-profile, llm-torch-profiler-analysis, debug-cuda-crash,
+debug-distributed-hang, kl-consistency-test, clean-startup-log, sglang-prod-incident-triage, babysit-pr-to-pass-ci,
+sglang-cherrypick, rerun-test, ci-workflow-guide, cookbook-add-model, cookbook-migrate-model, cookbook-review-pr,
+sglang-bisect-ci-regression, mechanical-refactor-verify.
+
+The skills are written for SGLang's own repository. Most are about its LLM runtime, its CI and its docs; the ones
+with content for the diffusion server we use are add-jit-kernel, kernel-organization, debug-cuda-crash,
+debug-distributed-hang, llm-torch-profiler-analysis (its analyser and catalogue), sglang-prod-incident-triage (its
+method), env-var-conventions and code-cleanup (the quality tiers and the upgrade traps). Some link to files of
+SGLang's repository that are not copied (`.claude/rules/...`, `test/README.md`).
+
+To update: download the folder again at a newer commit, copy over, and put the local notes back (the list above).

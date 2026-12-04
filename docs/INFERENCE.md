@@ -1025,6 +1025,41 @@ test pages' kernels, a new container's did not (host and container, each with an
 rounds, so a page from the server is on average half a grey level darker than the same page drawn in-process by
 `DiffGenerator` (47-48 dB between them). It is the same drawing.
 
+### SGLang's own docs and skills, against what this section did (read 4 Dec)
+
+Until 4 Dec this section was built from the installed package's code and its `--help`; the wheel ships no docs. On
+4 Dec SGLang's docs were read at its main branch (commit `f5fc5e2`, the day's): the 33 pages of
+`docs/docs/sglang-diffusion`, the cookbook page of MOSS-Image (`docs/cookbook/diffusion/OpenMOSS/MOSS-Image.mdx`)
+and the 32 agent skills of `.agents/skills`, which are now in this repository's `.claude/skills` (their source and
+the 16 that carry a local caution: `.claude/skills/NOTICE-sglang.txt`). The docs describe main; what the installed
+0.5.23 has was checked in its `--help` and code, and is said row by row.
+
+| The docs offer | In our 0.5.23 | Where this section stands |
+|---|---|---|
+| Attention backends, the quality tiers, `torch.compile`, CUDA graphs, batching, Cache-DiT, FP8 attention, MXFP8, the two guidance passes on two GPUs, the head's `max_free_slots` | yes | **measured before** (the tables above). The docs agree where they give numbers: the cookbook's own batching of MOSS-Image at 1024 x 1024 is "essentially unchanged" (0.293 to 0.296 images a second on an H200), and SageAttention is "lossy ... validate quality on your workload", which the read-back did (+0.05 points) |
+| `--quantization convrot_int8`: 8-bit weights and activations made at load time, with kernels for our card's architecture (12.0); 1.19 to 1.32 times on Qwen-Image, "not bit-exact", "other BF16 DiTs load but are not quality-validated" | yes | **not measured.** The one speed setting of the docs this section has not drawn; it needs the read-back on set40 as MXFP8 got |
+| `--dp-size N`: N whole servers on N GPUs behind one port, pages in turn, nothing passed between them | yes | **not measured.** On one machine it would do what the front and its further denoisers do with one process tree and no Mooncake; it needs a second GPU |
+| Sequence parallelism (`--ulysses-degree`; the cookbook: it must divide the DiT's 24 heads) | yes | not measured, and not for our aim: it makes one page faster on several GPUs (the docs' own 1.42 times on two), where two servers draw 2.0 times the pages |
+| `--strict-ports`: a taken port ends the start instead of the server moving to another | yes | **not in the manifests, not tested.** In the disaggregated layout a moved port is a role nobody finds |
+| `--enable-metrics` and `GET /metrics` (Prometheus: pages waiting, pages in work, a page's seconds, each stage's host seconds); on a disaggregated server each role's own `--port` as well as the head's | yes | not used. For a cluster it is the queue length an autoscaler or an alert reads |
+| `/health_generate` | yes | of no use as a probe for a denoiser that hangs: on the diffusion server it is "a compatibility alias for `/health`" and draws nothing |
+| "The head inlines locally uploaded reference files" (the roles need not share the head's files) | only when the encoder is split in two (FLUX.3's layout), in 0.5.23 and on main alike (`orchestrator.py`: `if self._input_role == RoleType.PROMPT_ENCODER`) | no change: with one encoder role, as MOSS-Image has, the head and its encoder still share a filesystem, which the front does |
+| Stage deployments (`--stage-deployment`), `--request-time-limit`, progressive resolution, pipeline parallelism | no (SGLang 1.0.0, released 1 Dec, and main) | not tried |
+| Request dumps, crash dumps, `/start_profile`, `/v1/loads` (the incident-triage skill) | no: they are the LLM server's. The diffusion server answers `/health`, `/liveness`, `/health_generate`, `/metrics`, `/server_info`, `/model_info` | the failing request is kept on our side instead: a failed row of `diffu-run` holds everything that draws the page again |
+
+**The norm kernels.** SGLang's own rule for a kernel (skill `add-jit-kernel`): "a value that only feeds arithmetic
+... is passed at run time, so one module serves every value and nothing extra is compiled". The MOSS-Image norm
+kernels break it (the number of rows is a compile-time constant), which is what `DIFFU_SGLANG_COMPILE_NORMS_ONCE`
+repairs. On main the constants are still there (`rmsnorm_cast_before_weight_bitexact.py`, `M: tl.constexpr`), and
+no issue upstream names it (searched 4 Dec).
+
+**When a server crashes or hangs** (skills `debug-cuda-crash`, `debug-distributed-hang`; none of it run here yet):
+`SGLANG_KERNEL_API_LOGLEVEL=3` with `SGLANG_KERNEL_API_LOGDEST=<file>_%i.log` writes each kernel call's shapes, one
+file a process (level 5 adds NaN counts; unset it costs nothing; the module is in 0.5.23). A hung process is read
+with `py-spy dump --pid`, which needs the `SYS_PTRACE` capability in a container, and a hung GPU kernel with the
+`CUDA_ENABLE_USER_TRIGGERED_COREDUMP` variables set before the start. To stop a server send SIGTERM and wait for its
+GPU memory to be given back: "SIGKILL alone ... leaves its GPU memory charged to the dead process".
+
 ### A page by hand, and offline
 
 ```bash

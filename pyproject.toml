@@ -41,6 +41,7 @@ dev = [
 
 [tool.ruff]
 line-length = 120
+extend-exclude = [".claude/skills"]  # upstream skills (SGLang), kept as upstream wrote them
 target-version = "py312"
 
 [tool.ruff.lint]
