@@ -1089,7 +1089,8 @@ available"). The environment is `/mnt/scratch/gabriel/envs/sglang_100`.
   file before CUDA starts). Nothing happens until a GPU error. Tried 4 Dec with a deliberate one (an index out of
   range) in a process started as the worker is: a 42 MB dump in the folder, in which `cuda-gdb` names the kernel
   (`indexSelectSmallIndex`, "Assertion failed"), and the process aborted (exit 134), as it would have ended on the
-  error anyway. Not tried with the whole server. Without the folder named the dumps go to
+  error anyway. With the whole server (GPU 1, 4 Dec) the switch changes nothing while all is well: the bytes of
+  1 Dec, 60.6 s a page, no dump; it is in `deploy/sglang/server.yaml`. Without the folder named the dumps go to
   `/tmp/sglang_cuda_coredumps`, which a pod loses with its container.
 - **Stopping.** SIGTERM, as Kubernetes sends: a role of a split server ended 4 s after it, and had not ended 9
   minutes after SIGINT (Ctrl-C). Then wait for the GPU memory to be given back: "SIGKILL alone ... leaves its GPU

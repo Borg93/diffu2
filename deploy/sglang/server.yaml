@@ -108,6 +108,15 @@ spec:
             # default SGLang keeps every sample for ever, in inputs/uploads below its working directory (2 to 3 MB each).
             - --input-save-path
             - ""
+          env:
+            # When the GPU reports an error, NVIDIA's driver writes a dump that cuda-gdb opens to name the failing
+            # kernel (about 40 MB), and the process ends as it would have. Until then it does nothing: on 4 Dec the
+            # server drew the bytes of 1 Dec at the same speed with it on. The folder is in the pod's /tmp volume,
+            # which outlives a restart of the container and not the pod.
+            - name: SGLANG_CUDA_COREDUMP
+              value: "1"
+            - name: SGLANG_CUDA_COREDUMP_DIR
+              value: /tmp/sglang_cuda_coredumps
           ports:
             - containerPort: 30000
               name: http
