@@ -11,6 +11,7 @@ from rich.console import Console
 from rich.table import Table
 
 from diffu_curate.calibration import OLD_PIPELINE, calibrate, write_calibration
+from diffu_curate.export import Recipe, export_set
 from diffu_curate.gutter import (
     find_gutters,
     load_gutter_net,
@@ -209,3 +210,24 @@ def writing(
         pairs, out, WritingLayer(heads, device), workers=workers, label=str(shard), folds=folds
     )
     console.print(f"{scored:,} scans scored, {lost:,} unreadable, in {out}")
+
+
+@app.command()
+def export(
+    recipe: Annotated[Path, typer.Argument(help="the set's recipe, a JSON file: table, tag, filter, seed, size")],
+    out: Annotated[Path, typer.Argument(help="the folder the set is written into (a new one a recipe)")],
+    tag_latest: Annotated[
+        bool, typer.Option(help="give the recipe's tag to the table's latest version if the table does not hold it")
+    ] = False,
+) -> None:
+    """Write a training set from its recipe: the pages of the tagged table that pass the filter, the size drawn of
+    them by the seed, as the JSON-lines file a trainer reads, with the recipe and the counts beside it."""
+    try:
+        done = export_set(Recipe.model_validate_json(recipe.read_text(encoding="utf-8")), out, tag_latest=tag_latest)
+    except (ValueError, FileExistsError) as error:
+        err_console.print(f"[bold red]error:[/bold red] {error}")
+        raise typer.Exit(code=2) from error
+    console.print(
+        f"{done.matched:,} pages pass the filter at version {done.version}, {done.drawn:,} drawn, "
+        f"{done.written:,} written ({done.no_image:,} without their image file): {out / 'pages.jsonl'}"
+    )
