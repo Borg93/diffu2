@@ -11,5 +11,10 @@ resumes it: drawn pages are skipped, failed ones drawn again.
     diffu-run --jobs run.jsonl --out /outputs/run --model /models/moss --gpus 8 --actors-per-gpu 1
     diffu-run-export --out /outputs/run --to /outputs/run/files --limit 20
 
+`--jobs` and `--out` may be addresses in an object store (`s3://bucket/run.jsonl`, `s3://bucket/run`), reached with
+the `AWS_*` settings of the environment (docs/INFERENCE.md, section 7); templates and sample images are files. The
+test that runs into a store is skipped unless `DIFFU_TEST_S3` names an address it may write under
+(`DIFFU_TEST_S3=s3://bucket/prefix uv run pytest tests/test_run.py`).
+
 The hand-off guide (models, image, KubeRay, outputs, resuming, throughput): docs/INFERENCE.md. How Ray Data runs,
 retries and fails the stages: docs/RAY.md.

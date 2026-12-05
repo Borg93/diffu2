@@ -8,6 +8,7 @@ import io
 import json
 import os
 import re
+import uuid
 from collections.abc import Iterator
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -28,7 +29,18 @@ from diffu_page.draw.pipeline import DrawSettings
 from diffu_page.draw.plan import PageStyle, Reference
 from diffu_page.page.layout import Layout, TextLine
 from diffu_runner.export import export_pages
-from diffu_runner.run import RUNS, RunConfig, RunMeta, RunRefused, app, read_draw_settings, read_pages, run
+from diffu_runner.place import Place, at, write_text
+from diffu_runner.run import (
+    RUNS,
+    RunConfig,
+    RunMeta,
+    RunRefused,
+    app,
+    read_draw_settings,
+    read_pages,
+    run,
+    run_metas,
+)
 from diffu_runner.stages import DEVICE_FAULT_EXIT, Attention, DrawActor, DrawConfig, JudgeModel
 from diffu_runner.table import FILE_FORMAT, PAGES, PageRow, page_table
 
@@ -41,6 +53,7 @@ STYLE = PageStyle(
 TEXT = "Anno sextonhundra och tjugo den femte dagen i maj kom for ratten bonden Olof Jonsson ifran Rodon " * 4
 PAGE_PIXELS = 250_000  # --page-megapixels 0.25, its least
 SETTINGS = DrawSettings(steps=2, device="cpu")
+OBJECT_STORE = os.environ.get("DIFFU_TEST_S3")  # an address the tests may write under, s3://bucket/prefix (README)
 
 
 @pytest.fixture(scope="module")
@@ -98,9 +111,9 @@ def jobs(pages: list[PageJob], tmp_path: Path) -> Path:
     return _write_jobs(tmp_path / "run.jsonl", pages)
 
 
-def _rows(out: Path) -> dict[str, dict]:
+def _rows(out: Place) -> dict[str, dict]:
     """The table's rows by id, each id held once."""
-    rows = lance.dataset(str(out / PAGES)).to_table(blob_handling="all_binary").to_pylist()
+    rows = lance.dataset(at(out, PAGES)).to_table(blob_handling="all_binary").to_pylist()
     by_id = {row["id"]: row for row in rows}
     assert len(by_id) == len(rows), f"ids held twice: {sorted(row['id'] for row in rows)}"
     return by_id
@@ -192,6 +205,28 @@ def test_run_into_a_table_draws_only_the_pages_it_lacks_and_those_that_failed(
     assert rows["spread"]["run"] == meta.run
     assert rows["spread"]["error"].startswith("ValueError: ")
     assert (meta.drawn, meta.failed, meta.in_table, meta.retried) == (2, 1, 1, 1)
+
+
+@pytest.mark.skipif(OBJECT_STORE is None, reason="DIFFU_TEST_S3 names no object store to run into")
+def test_run_into_an_object_store_reads_its_run_file_there_and_resumes_its_table(
+    local_ray: None, pages: list[PageJob], draw: DrawConfig, tmp_path: Path
+) -> None:
+    place = at(str(OBJECT_STORE), uuid.uuid4().hex)
+    jobs, out = at(place, "run.jsonl"), at(place, "out")
+    write_text(jobs, "".join(f"{page.model_dump_json()}\n" for page in pages))
+
+    first = run(read_pages(jobs), _on_the_cpu(draw), out, jobs=jobs)
+    again = run(read_pages(jobs), _on_the_cpu(draw), out, jobs=jobs)
+
+    rows = _rows(out)
+    assert sorted(rows) == ["boxes", "op_left", "op_right", "spread"]
+    assert (first.drawn, first.failed, first.in_table) == (3, 1, 0)
+    assert (again.drawn, again.failed, again.in_table, again.retried) == (0, 1, 3, 1)
+    assert {rows[page_id]["run"] for page_id in ("boxes", "op_left", "op_right")} == {first.run}
+    assert rows["spread"]["run"] == again.run
+    assert [(meta.run, meta.jobs) for meta in run_metas(out)] == [(first.run, jobs), (again.run, jobs)]
+    assert sorted(export_pages(at(out, PAGES), tmp_path / "files")) == ["boxes", "op_left", "op_right"]
+    assert Image.open(tmp_path / "files" / "boxes.jpg").size == Image.open(io.BytesIO(rows["boxes"]["image"])).size
 
 
 @pytest.fixture(scope="module")

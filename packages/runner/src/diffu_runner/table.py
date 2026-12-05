@@ -4,18 +4,21 @@ a Blob v2 column (Lance file format 2.2) and the labels as ALTO and PAGE XML.
 A page that failed is a row too, with its error and no image, until a run into the same table draws it again: a run
 resumes from what the table holds, skipping the pages drawn (:func:`drawn_ids`) and drawing again those that failed
 (:func:`drop_failed`). The table is written by the run's driver alone (lance-ray's streaming write), so only the
-machine that runs ``diffu-run`` needs it mounted.
+machine that runs ``diffu-run`` needs to reach it: a directory it has mounted, or an address in an object store
+(:mod:`diffu_runner.place`).
 """
 
 from __future__ import annotations
 
+import os
 import statistics
 from collections.abc import Sequence
-from pathlib import Path
 
 import lance
 import pyarrow as pa
 from pydantic import BaseModel, ConfigDict
+
+from diffu_runner.place import Place, holds_table
 
 PAGES = "pages.lance"
 FILE_FORMAT = "2.2"  # Lance's file format; Blob v2 columns need 2.2 or later
@@ -124,30 +127,34 @@ def quoted(value: str) -> str:
     return "'" + value.replace("'", "''") + "'"
 
 
-def drawn_ids(table: Path) -> frozenset[str]:
+def drawn_ids(table: Place) -> frozenset[str]:
     """The ids of the pages ``table`` holds drawn; none when there is no table yet."""
-    if not table.exists():
+    if not holds_table(table):
         return frozenset()
-    ids = lance.dataset(str(table)).to_table(columns=["id"], filter="error IS NULL").column("id")
+    ids = lance.dataset(os.fspath(table)).to_table(columns=["id"], filter="error IS NULL").column("id")
     return frozenset(ids.to_pylist())
 
 
-def drop_failed(table: Path) -> int:
+def drop_failed(table: Place) -> int:
     """Delete the rows of the pages that failed from ``table``, so that a run draws them again; how many there were."""
-    if not table.exists():
+    if not holds_table(table):
         return 0
-    dataset = lance.dataset(str(table))
+    dataset = lance.dataset(os.fspath(table))
     failed = dataset.count_rows(filter="error IS NOT NULL")
     if failed:
         dataset.delete("error IS NOT NULL")
     return failed
 
 
-def run_counts(table: Path, run: str) -> RunCounts:
+def run_counts(table: Place, run: str) -> RunCounts:
     """What the run ``run`` put into ``table``."""
-    if not table.exists():
+    if not holds_table(table):
         return RunCounts(drawn=0, failed=0, median_seconds=None)
-    rows = lance.dataset(str(table)).to_table(columns=["seconds", "error"], filter=f"run = {quoted(run)}").to_pydict()
+    rows = (
+        lance.dataset(os.fspath(table))
+        .to_table(columns=["seconds", "error"], filter=f"run = {quoted(run)}")
+        .to_pydict()
+    )
     drawn = [seconds for seconds, error in zip(rows["seconds"], rows["error"], strict=True) if error is None]
     return RunCounts(
         drawn=len(drawn),

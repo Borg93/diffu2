@@ -37,6 +37,7 @@ from diffu_page.draw.jobs import PageJob
 from diffu_page.draw.pipeline import DrawSettings, Engine, require_moss
 from diffu_page.output import console, validation_problems
 from diffu_page.settings import settings
+from diffu_runner.place import Place, at, files, holds_table, read_text, write_text
 from diffu_runner.sglang import SGLangError, SGLangServer
 from diffu_runner.stages import Attention, DrawActor, DrawConfig, JudgeModel, plan_rows
 from diffu_runner.table import FILE_FORMAT, PAGES, SCHEMA, drawn_ids, drop_failed, run_counts
@@ -127,14 +128,20 @@ class RunMeta(BaseModel):
     median_seconds: float | None = None
 
 
-def read_pages(jobs: Path) -> list[PageJob]:
+def read_pages(jobs: Place) -> list[PageJob]:
     """A run's pages: one :class:`PageJob` per line of ``jobs`` (blank lines skipped), each with an id of its own.
+    ``jobs`` is a file of this machine or of an object store (:mod:`diffu_runner.place`).
 
     Raises:
-        RunRefused: If a line is not a page job or has no id, two lines share an id, or there is no page at all.
+        RunRefused: If there is no such file, a line is not a page job or has no id, two lines share an id, or there
+            is no page at all.
     """
+    try:
+        text = read_text(jobs)
+    except (FileNotFoundError, IsADirectoryError) as error:
+        raise RunRefused(f"the run file {jobs} is not there, or is no file") from error
     pages: list[PageJob] = []
-    for number, line in enumerate(jobs.read_text(encoding="utf-8").splitlines(), start=1):
+    for number, line in enumerate(text.splitlines(), start=1):
         if not line.strip():
             continue
         try:
@@ -289,14 +296,12 @@ def check_pages(pages: list[PageJob], draw: DrawConfig, index: dict[str, object]
         )
 
 
-def run_metas(out: Path) -> list[RunMeta]:
+def run_metas(out: Place) -> list[RunMeta]:
     """The runs into ``out`` so far, oldest first."""
-    return [
-        RunMeta.model_validate_json(path.read_text(encoding="utf-8")) for path in sorted((out / RUNS).glob("*.json"))
-    ]
+    return [RunMeta.model_validate_json(read_text(path)) for path in files(at(out, RUNS), ".json")]
 
 
-def check_drawn_alike(out: Path, draw: DrawConfig) -> None:
+def check_drawn_alike(out: Place, draw: DrawConfig) -> None:
     """Check every earlier run into ``out`` drew as ``draw`` draws: one table holds pages of one model and settings.
 
     Raises:
@@ -305,7 +310,7 @@ def check_drawn_alike(out: Path, draw: DrawConfig) -> None:
     for meta in run_metas(out):
         if meta.config.draw != draw:
             raise RunRefused(
-                f"{out} holds pages drawn otherwise (run {meta.run}: {out / RUNS / f'{meta.run}.json'}): resume it with "
+                f"{out} holds pages drawn otherwise (run {meta.run}: {at(out, RUNS, f'{meta.run}.json')}): resume it with "
                 "the same model, draw settings, page size and judge, or give a new --out"
             )
 
@@ -333,7 +338,7 @@ def check_server(config: RunConfig) -> None:
         server.close()
 
 
-def check_run(pages: list[PageJob], config: RunConfig, out: Path) -> None:
+def check_run(pages: list[PageJob], config: RunConfig, out: Place) -> None:
     """Everything about a run that can be checked before the cluster loads a model.
 
     Raises:
@@ -347,20 +352,17 @@ def check_run(pages: list[PageJob], config: RunConfig, out: Path) -> None:
     check_drawn_alike(out, config.draw)
 
 
-def write_meta(out: Path, meta: RunMeta) -> None:
+def write_meta(out: Place, meta: RunMeta) -> None:
     """Write ``meta`` to ``<out>/runs/<run>.json``, whole or not at all."""
-    path = out / RUNS / f"{meta.run}.json"
-    path.parent.mkdir(parents=True, exist_ok=True)
-    partial = path.with_suffix(".json.partial")
-    partial.write_text(meta.model_dump_json(indent=1), encoding="utf-8")
-    partial.replace(path)
+    write_text(at(out, RUNS, f"{meta.run}.json"), meta.model_dump_json(indent=1))
 
 
-def plan_dataset(jobs: Path, *, drawn: frozenset[str], page_pixels: int) -> Dataset:
+def plan_dataset(jobs: Place, *, drawn: frozenset[str], page_pixels: int) -> Dataset:
     """The run's planned pages: the run file read by Ray Data a line a row, each page job planned on CPU workers into a
     row for each single page the table does not hold drawn (``drawn``), planned whole
-    (:func:`diffu_runner.stages.plan_rows`). Every node reads ``jobs`` at the same path."""
-    return ray.data.read_text(str(jobs.absolute())).flat_map(partial(plan_rows, drawn=drawn, page_pixels=page_pixels))
+    (:func:`diffu_runner.stages.plan_rows`). Every node reads ``jobs`` at the same path, or from the same object
+    store (each node then needs the store's settings in its environment)."""
+    return ray.data.read_text(at(jobs)).flat_map(partial(plan_rows, drawn=drawn, page_pixels=page_pixels))
 
 
 def draw_dataset(planned: Dataset, config: RunConfig, *, run: str) -> Dataset:
@@ -390,7 +392,7 @@ def draw_dataset(planned: Dataset, config: RunConfig, *, run: str) -> Dataset:
     )
 
 
-def run(pages: list[PageJob], config: RunConfig, out: Path, *, jobs: Path) -> RunMeta:
+def run(pages: list[PageJob], config: RunConfig, out: Place, *, jobs: Place) -> RunMeta:
     """Draw every page of the run file ``jobs`` (``pages``, as :func:`read_pages` read it for the checks) that
     ``<out>/pages.lance`` does not hold drawn into it, the failed ones again, committing every ``config.commit_every``
     pages; connects to the Ray cluster ``ray.init`` finds.
@@ -402,14 +404,14 @@ def run(pages: list[PageJob], config: RunConfig, out: Path, *, jobs: Path) -> Ru
         RunRefused: If the run cannot start as asked (:func:`check_run`), before anything is drawn.
     """
     check_run(pages, config, out)
-    table = out / PAGES
+    table = at(out, PAGES)
     drawn = drawn_ids(table)
     retried = drop_failed(table)
     started = datetime.datetime.now(datetime.UTC)
     meta = RunMeta(
         run=f"{started:%Y%m%dT%H%M%S%fZ}",
         config=config,
-        jobs=str(jobs),
+        jobs=at(jobs),
         pages=len(pages),
         in_table=len(drawn),
         retried=retried,
@@ -420,9 +422,9 @@ def run(pages: list[PageJob], config: RunConfig, out: Path, *, jobs: Path) -> Ru
         ray.init()
     lance_ray.write_lance(
         draw_dataset(plan_dataset(jobs, drawn=drawn, page_pixels=config.draw.page_pixels), config, run=meta.run),
-        str(table),
+        table,
         schema=SCHEMA,
-        mode="append" if table.exists() else "create",
+        mode="append" if holds_table(table) else "create",
         stream=True,  # a commit every batch_size rows, from the driver, so a crash loses at most that many pages
         batch_size=config.commit_every,
         data_storage_version=FILE_FORMAT,
@@ -457,16 +459,18 @@ def summary(meta: RunMeta) -> str:
 @app.command()
 def main(
     jobs: Annotated[
-        Path,
+        str,
         typer.Option(
-            exists=True,
-            dir_okay=False,
-            help="the run's pages: one diffu_page.draw.jobs.PageJob per line, each with its id",
+            help="the run's pages: one diffu_page.draw.jobs.PageJob per line, each with its id; a file here or in an "
+            "object store (s3://bucket/run.jsonl)",
         ),
     ],
     out: Annotated[
-        Path,
-        typer.Option(help="the run's directory: pages.lance and runs/ go there; one that holds a table is resumed"),
+        str,
+        typer.Option(
+            help="the run's directory: pages.lance and runs/ go there; one that holds a table is resumed. A directory "
+            "here or an address in an object store (s3://bucket/run-name)"
+        ),
     ],
     model: Annotated[Path, typer.Option(help="the model directory: MOSS-Image's (diffu-moss-init)")],
     draw_settings: Annotated[

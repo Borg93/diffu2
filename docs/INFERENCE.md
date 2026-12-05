@@ -285,6 +285,31 @@ diffu-run --jobs /data/runs/example.jsonl --draw-settings /data/runs/draw.json \
   --gpus 1 --actors-per-gpu <pages the servers draw at once> --sglang-url http://<server or head>:30000
 ```
 
+### The run file and the outputs in an object store (S3)
+
+`--jobs` and `--out` each take a path or an address in an object store (5 Dec 2026):
+
+```bash
+diffu-run --jobs s3://<bucket>/runs/example.jsonl --out s3://<bucket>/outputs/<run-name> ...
+diffu-run-export --out s3://<bucket>/outputs/<run-name> --to /tmp/look --limit 20
+```
+
+- **What is in the store:** the run file, `pages.lance` (the images are in the table, as Blob v2) and `runs/*.json`.
+  A run into an address that holds a table resumes it, as section 10 says for a directory.
+- **What is not yet:** the templates and the sample images a job names are still files, at the same path on every
+  node, and so are the model directories.
+- **The store's settings come from the environment**, never from the command line: `AWS_ACCESS_KEY_ID`,
+  `AWS_SECRET_ACCESS_KEY`, `AWS_REGION`, and for a store that is not Amazon's (MinIO, Ceph) `AWS_ENDPOINT_URL`,
+  with `AWS_ALLOW_HTTP=true` if it is plain HTTP. Lance and Arrow both read them. The driver needs them for the
+  table (it alone writes it); every node needs them to read a run file in the store.
+- **Measured on a MinIO on the same machine** (not on a real store over a network): the runner's end-to-end test (a
+  run file read from the store, three pages drawn into it, a second run resuming it, the pages exported) passes;
+  2,000 commits of 64 rows took 57 ms each at first and 147 ms from the 1,000th on, so a long run's commits cost
+  nothing beside its pages; a resume reads 128,000 ids from 2,000 fragments in 4 s. `lance.dataset(uri).optimize
+  .compact_files()` made the 2,000 fragments one (93 s with images of 2 KB; with real pages it copies every image, so
+  compact a finished table once, not during a run) and the images read back after it.
+
+
 ## 8. Scaling knobs
 
 | Knob | Where | What it does |
