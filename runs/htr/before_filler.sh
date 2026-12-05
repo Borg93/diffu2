@@ -5,6 +5,9 @@
 #   2. Jev over the scans where the reader and the old label disagree by 0.10 to 0.40 (jev_band.sh, E82): 3 days on
 #      one card, less with GPU 1's help
 # Each is skipped or goes on where it was when it ran before (their own markers and parts).
+# 5 Dec: before them the generator's soak run on GPU 2 and GPU 1 together (sglang_soak.sh, E84; Gabriel 5 Dec: "why
+# not do the soak test on both gpus"): about 4.5 hours; it stops Jev on GPU 1 for that long and starts it again.
 cd /home/gabriel/Desktop/diffu2 || exit 1
+bash runs/htr/sglang_soak.sh
 bash runs/htr/rl_full.sh
 GPU=2 ORDER="b a.rev" bash runs/htr/jev_band.sh

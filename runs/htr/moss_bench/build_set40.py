@@ -17,6 +17,8 @@ planning result per page).
 --exclude drops scans or volumes found unclean by eye (the four above, 27 Nov: a name list and a faint signed page;
 faint pasted sheets with struck lines; a loose slip laid over the page; lines running into the gutter, their ends
 lost from the ALTO text); the pick is otherwise deterministic.
+
+--scans N --out DIR writes a larger set of the same kind into a folder of its own (the soak run's 250 openings).
 """
 
 from __future__ import annotations
@@ -220,10 +222,14 @@ def write_own_text_jobs(sel: pd.DataFrame) -> list[str]:
 
 
 def main() -> None:
+    global N_SCANS, OUT  # noqa: PLW0603 - a larger set of the same kind (5 Dec: the soak run's 500 pages)
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--exclude", nargs="*", default=[], help="scans or volumes to leave out")
     parser.add_argument("--seed", type=int, default=0)
+    parser.add_argument("--scans", type=int, default=N_SCANS, help="openings to pick (two pages each)")
+    parser.add_argument("--out", type=Path, default=OUT, help="where the set is written (a larger set: its own folder)")
     args = parser.parse_args()
+    N_SCANS, OUT = args.scans, args.out
     t, log = candidates()
     order = shortlist(t, set(args.exclude), random.Random(args.seed))
     picked: list[str] = []
