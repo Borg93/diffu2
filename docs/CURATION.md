@@ -6,7 +6,7 @@ it the day a thing is learnt. The code is `packages/curate` (`diffu-curate`); th
 
 ## Start here: state and task list (updated 17 Nov 20:15: the first curated set is training, E38)
 
-**5 Dec 13:30.** E77 ended (test CER 7.99 %: not adopted). Jev runs on GPU 1 since 11:04 (the band is 1,023,104 scans now, 4.5 days on one card; with Kumo its gain is within noise, E82). **Tonight by itself:** when E76 ends on GPU 2 (about 20:00), the generator's soak run on GPU 2 and GPU 1 together (E84, 4.5 hours; Jev stopped for it and started again), then the full-size RL run (E81). `--jobs` and `--out` of `diffu-run` take `s3://` addresses (E83).
+**5 Dec 12:40.** E77 ended (test CER 7.99 %: not adopted). Jev runs on GPU 1 since 11:04 (the band is 1,023,104 scans now, 4.5 days on one card; with Kumo its gain is within noise, E82). **Tonight by itself:** when E76 ends on GPU 2 (about 20:00), the generator's soak run on GPU 2 and GPU 1 together (E84, 4.5 hours; Jev stopped for it and started again), then the full-size RL run (E81). `--jobs` and `--out` of `diffu-run` take `s3://` addresses (E83).
 
 **5 Dec 08:45.** The pool read ended 00:41 (pool_v5: 1,067,100; 2,295,429 pool scans have a reading), its columns were joined 00:48, Kumo's second scoring ran to 00:55 and is joined as `quality_bad` and `quality_cer` (E68). E76 trains on GPU 2 since 00:55 (to about 19:10, dev CER 6.33 % at step 1,000), E77 on GPU 1 (to about 10:25, dev CER 5.36 % at step 2,250); then as the note below says.
 
