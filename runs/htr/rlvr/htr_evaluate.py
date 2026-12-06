@@ -18,12 +18,14 @@ from __future__ import annotations
 import gc
 import hashlib
 import json
+import os
 import sys
 from pathlib import Path
 
 from htr_reward import components
 
 HERE = Path(__file__).resolve().parent
+CHUNK = int(os.environ.get("HTR_EVAL_CHUNK", "512"))  # pages a call of the engine (their images are in memory together)
 MEANS = ("reward", "text", "cer", "boxes", "box_f1", "looped", "capped", "ended", "gate")
 
 
@@ -137,36 +139,46 @@ def evaluate(model, rows, output, protocol, processor_source=None):
             (view / name).symlink_to(source.absolute())
     llm = LLM(model=str(view), trust_remote_code=True, **protocol["engine"])
     tokenizer = llm.get_tokenizer()
-    requests = []
-    for row in rows:
-        with Image.open(row["image"]) as image:
-            image = image.convert("RGB")
-        requests.append(
-            {
-                "prompt_token_ids": [tokenizer.pad_token_id]
-                + tokenizer.encode(row["prompt"], add_special_tokens=False),
-                "multi_modal_data": {"image": image},
-            }
-        )
     weights, loop = protocol["weights"], protocol["loop"]
-    sampled = llm.generate(requests, SamplingParams(**protocol["generation"]))
-    results = [
-        {
-            "id": row["id"],
-            "image": row["image"],
-            "context_id": row["context_id"],
-            "target": row["target"],
-            "answers": [scored(answer, row, tokenizer, weights, loop) for answer in generated.outputs],
-            "greedy": {},
-        }
-        for row, generated in zip(rows, sampled, strict=True)
-    ]
-    for params in protocol["greedy"]:
-        outputs = llm.generate(requests, SamplingParams(**params))
-        for row, result, generated in zip(rows, results, outputs, strict=True):
-            result["greedy"][f"{params['repetition_penalty']:g}"] = scored(
-                generated.outputs[0], row, tokenizer, weights, loop
+    results = []
+    # A chunk of pages at a time: vLLM prepares every request of a call (the page as pixels, about 40 MB) before its
+    # first step, and all 8,192 candidates of the full-size run at once took the machine's 500 GB (5 Dec). A request
+    # carries its own seed, so the answers do not depend on the chunks.
+    for start in range(0, len(rows), CHUNK):
+        chunk = rows[start : start + CHUNK]
+        requests = []
+        for row in chunk:
+            with Image.open(row["image"]) as image:
+                image = image.convert("RGB")
+            requests.append(
+                {
+                    "prompt_token_ids": [tokenizer.pad_token_id]
+                    + tokenizer.encode(row["prompt"], add_special_tokens=False),
+                    "multi_modal_data": {"image": image},
+                }
             )
+        sampled = llm.generate(requests, SamplingParams(**protocol["generation"]))
+        part = [
+            {
+                "id": row["id"],
+                "image": row["image"],
+                "context_id": row["context_id"],
+                "target": row["target"],
+                "answers": [scored(answer, row, tokenizer, weights, loop) for answer in generated.outputs],
+                "greedy": {},
+            }
+            for row, generated in zip(chunk, sampled, strict=True)
+        ]
+        for params in protocol["greedy"]:
+            outputs = llm.generate(requests, SamplingParams(**params))
+            for row, result, generated in zip(chunk, part, outputs, strict=True):
+                result["greedy"][f"{params['repetition_penalty']:g}"] = scored(
+                    generated.outputs[0], row, tokenizer, weights, loop
+                )
+        results.extend(part)
+        del requests, sampled
+        gc.collect()
+        print(f"evaluated {len(results)} of {len(rows)} pages", flush=True)
     (output / "answers.json").write_text(json.dumps(results, indent=1, ensure_ascii=False))
     del llm
     gc.collect()
@@ -189,7 +201,9 @@ def evaluate_isolated(model, rows, output, *, samples, processor_source, setting
     owns_ray = not ray.is_initialized()
     if owns_ray:
         ray.init(num_cpus=4, num_gpus=1, include_dashboard=False)
-    worker = ray.remote(num_gpus=1, num_cpus=4, max_calls=1)(evaluate).options(
+    # max_retries=0: a worker Ray ends (for memory, 5 Dec) is the failure to see; run again it only meets the folder
+    # its first try made ("File exists")
+    worker = ray.remote(num_gpus=1, num_cpus=4, max_calls=1, max_retries=0)(evaluate).options(
         runtime_env={"py_executable": sys.executable, "env_vars": worker_env()}
     )
     try:

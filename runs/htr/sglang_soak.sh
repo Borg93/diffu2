@@ -13,7 +13,8 @@
 # the run is resumable: the same command draws the pages the table lacks).
 # In GPU 2's queue: before_filler.sh calls it before the full-size RL run. It never blocks the queue: every wait ends.
 #   bash runs/htr/sglang_soak.sh        Log: runs/htr/sglang_soak.log; files: /mnt/scratch/gabriel/moss_bench/soak500/out
-# Environment: PAGES (500), ACTORS (2), NAME (the run's name in the store; a name that holds a table is resumed).
+# Environment: PAGES (500), ACTORS (2), NAME (the run's name in the store; a name that holds a table is resumed),
+# MARK (the file that says the run ran to its end: a short trial names another, so the real run is not skipped).
 cd /home/gabriel/Desktop/diffu2 || exit 1
 LOG=runs/htr/sglang_soak.log
 log() { echo "[$(date '+%F %T')] $*" | tee -a $LOG; }
@@ -27,7 +28,7 @@ FRONT_DNS=diffu-sglang-front-0.diffu-sglang-front.$DOMAIN; DENOISER_DNS=diffu-sg
 ALL="diffu-sglang-front-0 diffu-sglang-denoiser-0"
 POD=(--user 10001:10001 --read-only --tmpfs /tmp:exec,mode=1777 --shm-size 16g --cap-drop ALL --security-opt no-new-privileges -v "$MODELS:$MODELS:ro")
 PAGES=${PAGES:-500}; ACTORS=${ACTORS:-2}; NAME=${NAME:-soak_$(date +%m%d_%H%M)}
-STORE=s3://diffu-test/soak/$NAME; MARK=$S/DONE
+STORE=s3://diffu-test/soak/$NAME; MARK=${MARK:-$S/DONE}
 # the local MinIO's throwaway settings (E83); nothing of a real store
 export AWS_ACCESS_KEY_ID=difftest AWS_SECRET_ACCESS_KEY=difftest-local-only AWS_ENDPOINT_URL=http://127.0.0.1:9100 AWS_ALLOW_HTTP=true AWS_REGION=us-east-1 AWS_EC2_METADATA_DISABLED=true
 
@@ -37,10 +38,19 @@ export AWS_ACCESS_KEY_ID=difftest AWS_SECRET_ACCESS_KEY=difftest-local-only AWS_
 mkdir -p $O
 
 uuid1=$(nvidia-smi --query-gpu=uuid --format=csv,noheader -i 1)
-others() {  # processes on GPU 1 that are not ours
+ours() {  # is process $1 inside one of this run's containers? They run as the image's user (10001), not as us
+  local id
+  for c in $ALL; do
+    id=$(docker inspect -f '{{.Id}}' "$c" 2>/dev/null) || continue
+    grep -q "$id" "/proc/$1/cgroup" 2>/dev/null && return 0
+  done
+  return 1
+}
+others() {  # processes on GPU 1 that are neither ours nor of this run's containers (5 Dec: the denoiser's own
+  # process, user 10001, was taken for another user's and the run stopped itself before its first page)
   for pid in $(nvidia-smi --query-compute-apps=gpu_uuid,pid --format=csv,noheader | grep "^$uuid1" | cut -d, -f2); do
     owner=$(ps -o uid= -p "$pid" 2>/dev/null | tr -d ' ')  # empty: a process of ours that ended since the listing
-    [ -z "$owner" ] || [ "$owner" = "$(id -u)" ] || echo "$pid"
+    [ -z "$owner" ] || [ "$owner" = "$(id -u)" ] || ours "$pid" || echo "$pid"
   done
 }
 used() { nvidia-smi --query-gpu=memory.used --format=csv,noheader,nounits -i "$1"; }
