@@ -11,6 +11,7 @@ from rich.console import Console
 from rich.table import Table
 
 from diffu_curate.calibration import OLD_PIPELINE, calibrate, write_calibration
+from diffu_curate.columns.commands import app as columns_app
 from diffu_curate.export import Recipe, export_set
 from diffu_curate.gutter import (
     find_gutters,
@@ -29,6 +30,7 @@ from diffu_curate.settings import CurateSettings, Pool
 from diffu_curate.table import held_values
 
 app = typer.Typer(rich_markup_mode="rich", no_args_is_help=True)
+app.add_typer(columns_app, name="columns")
 console = Console()
 err_console = Console(stderr=True)
 

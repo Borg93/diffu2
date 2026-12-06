@@ -12,7 +12,7 @@ from pathlib import Path
 import numpy as np, pandas as pd, torch
 from PIL import Image
 sys.path.insert(0, "runs/htr/curate/prototypes")
-from orientation_pages import SIDE, block
+from diffu_curate.columns.orientation import SIDE, block
 import torch.nn as nn, torch.nn.functional as F
 Image.MAX_IMAGE_PIXELS = None
 HOME = Path("runs/htr/curate"); S = Path("/mnt/scratch/gabriel/htr"); OUT = S / "turned_v1"; (OUT / "pages_pages").mkdir(parents=True, exist_ok=True)

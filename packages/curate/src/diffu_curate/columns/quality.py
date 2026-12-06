@@ -1,6 +1,6 @@
 """KumoTabular's second scoring (with the reader's columns) as columns of scans.lance (CURATION E68, E80).
 
-    flock runs/htr/curate/scans.lock uv run python runs/htr/curate/prototypes/quality_v2_to_lance.py [SCORES]
+    flock runs/htr/curate/scans.lock uv run diffu-curate columns quality [SCORES]
 
 ``SCORES`` (``/mnt/scratch/gabriel/htr/quality/scores_v2``, by ``quality_score_v2.py``) holds a row a scan that has a
 reading: ``quality_bad`` and ``quality_cer``. They take the place of the first scoring's values in the columns of the
@@ -10,11 +10,8 @@ of the scans named are written beside the scores (``SCORES/../v1_vs_v2.parquet``
 comparison. Run again after a later scoring: it reads the parts as they stand, and keeps a comparison that is there.
 """
 
-import os
+from __future__ import annotations
 
-os.environ.setdefault("NUMPY_MADVISE_HUGEPAGE", "0")
-os.environ.setdefault("ARROW_DEFAULT_MEMORY_POOL", "system")
-import sys
 from datetime import date
 from pathlib import Path
 
@@ -24,17 +21,17 @@ import pyarrow.parquet as pq
 
 from diffu_curate.table import add_features
 
-SCANS = Path("runs/htr/curate/scans.lance")
+SCORES = Path("/mnt/scratch/gabriel/htr/quality/scores_v2")
 COLUMNS = ("quality_bad", "quality_cer")
-SAMPLE = 5
+SAMPLE = 5  # scans shown before and after
 
 
-def main() -> None:
-    scores = Path(sys.argv[1]) if len(sys.argv) > 1 else Path("/mnt/scratch/gabriel/htr/quality/scores_v2")
+def join_quality(scans: Path, scores: Path) -> None:
+    """Join the scoring's parts in ``scores`` to the table at ``scans``, its version tagged first."""
     parts = sorted(scores.glob("part-*.parquet"))
     features = pa.concat_tables([pq.read_table(part, columns=["image", *COLUMNS]) for part in parts])
     features = features.set_column(0, "image", features["image"].cast(pa.utf8()))
-    table = lance.dataset(str(SCANS))
+    table = lance.dataset(str(scans))
     before = table.version
     tag = f"before-quality-v2-{date.today():%d%b}".lower()
     if tag not in table.tags.list():
@@ -51,11 +48,9 @@ def main() -> None:
         first = first.set_column(0, "image", first["image"].cast(pa.utf8()))
         pq.write_table(first.join(features, "image", join_type="inner"), beside)
         print(f"the first scoring's values beside the second's: {beside}")
-    matched = add_features(SCANS, features)
-    table = lance.dataset(str(SCANS))
-    print(f"{matched:,} of {features.num_rows:,} scored scans given the second scoring; version {before} -> {table.version}")
+    matched = add_features(scans, features)
+    table = lance.dataset(str(scans))
+    print(
+        f"{matched:,} of {features.num_rows:,} scored scans given the second scoring; version {before} -> {table.version}"
+    )
     print(table.to_table(columns=shown, filter=where).to_pandas().to_string())
-
-
-if __name__ == "__main__":
-    main()
