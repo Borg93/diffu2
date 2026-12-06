@@ -25,6 +25,7 @@ from typing import Literal
 from PIL import Image
 from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
+from diffu_htr_train.evaluate.cer import edits
 from diffu_htr_train.jev.prompt import prompt_digest, sample_prompt
 from diffu_htr_train.jev.render import render_text, renderer_version
 from diffu_htr_train.records import (
@@ -160,20 +161,9 @@ def normalised(text: str) -> str:
     return " ".join(unicodedata.normalize("NFC", text).split())
 
 
-def edit_distance(a: str, b: str) -> int:
-    """The Levenshtein distance between ``a`` and ``b``, in characters."""
-    previous = list(range(len(b) + 1))
-    for i, letter in enumerate(a, start=1):
-        current = [i]
-        for j, other in enumerate(b, start=1):
-            current.append(min(previous[j] + 1, current[j - 1] + 1, previous[j - 1] + (letter != other)))
-        previous = current
-    return previous[-1]
-
-
 def cer(candidate: str, truth: str) -> float:
     """The candidate's character error rate against ``truth``, rounded to 4 places."""
-    return round(edit_distance(candidate, truth) / max(len(truth), 1), 4)
+    return round(edits(truth, candidate) / max(len(truth), 1), 4)
 
 
 def read_lines(path: Path, side: Side) -> list[_Line]:
