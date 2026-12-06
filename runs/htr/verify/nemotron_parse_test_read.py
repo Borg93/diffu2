@@ -4,6 +4,9 @@
 truth's, as one shard.
 
     CUDA_VISIBLE_DEVICES=2 packages/htr_train/envs/nemotron_parse/.venv/bin/python runs/htr/verify/nemotron_parse_test_read.py CKPT SHARD SHARDS OUT [LIMIT]
+
+``SET`` names another build of the test pages by its stem (``data/htr/nemotron_parse_pages_foldcut200``: the pages cut
+at the fold, CURATION E85).
 """
 import json
 import os
@@ -23,9 +26,10 @@ TABLE = re.compile(r"\\begin\{tabular\}\{[^}]*\}|\\end\{tabular\}|\\linebreak\{\
 
 ckpt, shard, shards, out = sys.argv[1], int(sys.argv[2]), int(sys.argv[3]), sys.argv[4]
 limit = int(sys.argv[5]) if len(sys.argv) > 5 else None
+SET = os.environ.get("SET", "data/htr/nemotron_parse_pages")  # the set's stem: SET.test.jsonl and SET.test.meta.jsonl
 wanted = [l.strip() for l in open("runs/htr/verify/test_pages_200.txt", encoding="utf-8") if l.strip() and not l.startswith("#")]  # the 200 scored test pages
-rows = [l for l in open("data/htr/nemotron_parse_pages.test.jsonl", encoding="utf-8").read().split("\n") if l]  # not splitlines: U+0085
-metas = [json.loads(l) for l in open("data/htr/nemotron_parse_pages.test.meta.jsonl", encoding="utf-8")]
+rows = [l for l in open(f"{SET}.test.jsonl", encoding="utf-8").read().split("\n") if l]  # not splitlines: U+0085
+metas = [json.loads(l) for l in open(f"{SET}.test.meta.jsonl", encoding="utf-8").read().split("\n") if l]
 index = {m["id"]: i for i, m in enumerate(metas)}
 picked = [index[i] for i in sorted(IDS or wanted) if i in index][shard::shards][:limit]
 processor = AutoProcessor.from_pretrained(ckpt, trust_remote_code=True)
