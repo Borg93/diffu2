@@ -28,4 +28,26 @@ training set is selected from the scores afterwards, so a threshold is set, and 
 - `sample`: a random sample staged as `diffu-reader-set --xml` reads a ground truth, every volume the ground truth is
   in left out. Build the set with `--split-from-gt-test-lists`: the trainers refuse a real set without a split.
 
+## The scan table's columns
+
+`diffu-curate columns` holds the steps that fill the columns of `runs/htr/curate/scans.lance` (a row a scan, keyed
+by `image`), each a module of `diffu_curate.columns` whose docstring says what it reads and writes. Run them from the
+repository's root (`--home` names another curation folder); a step that joins runs alone on the table:
+`flock runs/htr/curate/scans.lock uv run diffu-curate columns jev`.
+
+    diffu-curate columns state                         # where each column asked for stands (its WANTED list)
+    diffu-curate columns embed OUT SHARD SHARDS        # DINOv3 and TIPSv2 vectors and saturation, as parts (GPU)
+    diffu-curate columns vectors                       # the vectors joined as dinov3, tipsv2
+    diffu-curate columns heads fit|fit-marks|fit-pca|check|apply|report  # heads on the vectors: cut_class, kind ...
+    diffu-curate columns language detect|join OUT_DIR  # language, language_p (detect needs --with lingua-language-detector)
+    diffu-curate columns marks                         # hand marks, clicked and placed folds, the map's clusters
+    diffu-curate columns cut-head                      # head_cut, head_p_cut on Qwen's vectors
+    diffu-curate columns folds [WORKERS] [--pool]      # folds placed at full resolution, into folds.lance
+    diffu-curate columns clusters [K]                  # pool_cluster, pool_cluster_name
+    diffu-curate columns orientation STEM OUT [LIMIT]  # which way up every page of a reader set is (CPU)
+    diffu-curate columns page-checks                   # pages_read, read_disagreement, read_looped, turned (--with rapidfuzz)
+    diffu-curate columns jev                           # Jev's scores: jev_page, jev_low, jev_worst, jev_lines
+    diffu-curate columns quality [SCORES]              # KumoTabular's scoring: quality_bad, quality_cer
+    diffu-curate columns vl-describe|vl-ask SCANS OUT [PORT]  # the VL model's form and second pass (served model)
+
 State, findings and the backlog: docs/HTR_RUNS.md.

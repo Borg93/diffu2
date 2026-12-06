@@ -17,7 +17,9 @@ Every check is a column of the scan table, keyed by the unique string `image`; a
 2. Join through `diffu_curate.table.add_features(table, features, key)`: it adds new columns by `merge`, updates held
    ones in place (`LanceFragment.update_columns`, one `LanceOperation.Update`), then refreshes the indexes.
 3. Give `features` one row a key: Lance leaves undefined which of two rows wins, so the helper refuses them.
-4. Done when `column_state.py` prints the column's new count and a filter on it returns the rows expected.
+4. Done when `diffu-curate columns state` prints the column's new count and a filter on it returns the rows
+   expected. A column step that is kept is a module of `diffu_curate.columns` and a `diffu-curate columns` command,
+   with a line in that module's `WANTED` (`diffu_curate/columns/state.py`).
 
 Measured on `scans.lance` (3.18 million rows, 3 fragments): 894,000 feature rows, ten held columns and one new
 64-wide vector column, joined in 16 s.
