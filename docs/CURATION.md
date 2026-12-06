@@ -6,6 +6,8 @@ it the day a thing is learnt. The code is `packages/curate` (`diffu-curate`); th
 
 ## Start here: state and task list (the newest note first)
 
+**6 Dec 19:40, decided (Gabriel):** NeMo Data Designer (E29) dropped. Nemotron OCR v2's detector (E47) dropped ("why do we need it at all when we have nemotron parse 3.5": the reader gives its blocks' boxes, the writing layer checks for writing without a label). The writing layer's lowest pages looked at: do. Tables: later. The two pages with a partial truth (e6e45ddcae8c_right, 4c7c6e97ab16_left) are out of every test score from now: the figure reported is on the pages without them.
+
 **6 Dec 19:00: `head_cut` thrown (Gabriel: "Head cut throw").** The older head on Qwen's vectors (130,733 scans) is gone: columns `head_cut` and `head_p_cut` dropped from `scans.lance` (version 122 tagged `before-head-cut-dropped-06dec`, now 123, 83 columns), with `diffu-curate columns cut-head` and `prototypes/stage_trusted.py`, the builder of E38's trusted set and their only reader (`stage_pool.py` builds the sets since E40, on `cut_class`). The trusted set itself is built and stays.
 
 **6 Dec 18:40: everything unfinished, in one list (Gabriel: "bad at documenting and keep tracking on what's has been done and not finish").** The rows said it, scattered: Toponymy stood three weeks as a column's "to do". This list is the one place; a thing leaves it only with its result in its row. Kept up with every report.
@@ -35,16 +37,14 @@ it the day a thing is learnt. The code is `packages/curate` (`diffu-curate`); th
 | Openings without a fold line: the trained placer (backlog 1, E26) | 17 Nov | about one opening in ten | not started |
 | One single-page Lance table of pointers (backlog 1) | 14 Nov | `train_pages.lance` is step 1 (E67); cutting at export and S3 left | Gabriel: which store and bucket |
 | **Tables** | | | |
-| Tables to structured HTML, a table model of its own (E49, E56) | 18 Nov | decided, not started; first looks at NVIDIA's table models done (E45, E46: "uses not yet tried") | a plan and GPU time |
+| Tables to structured HTML, a table model of its own (E49, E56): **later** (Gabriel 6 Dec) | 18 Nov | decided, not started; first looks at NVIDIA's table models done (E45, E46: "uses not yet tried") | a plan and GPU time |
 | Double and triple pass (E53), the repository's postprocessing (E54) | 18 Nov | queued behind E49 | E49 |
-| Nemotron OCR v2's detector (E47) | 18 Nov | queued, never started | GPU |
 | **The reader** | | | |
 | The full-size RL run (E81) | 4 Dec | fixed 6 Dec, starts after the soak run and the re-read | by itself, about 21 hours |
 | A second seed of one fine-tune, for the run-to-run spread (E76) | 5 Dec | proposed | 19 hours of GPU; Gabriel's word |
 | The second round of pretraining with synthetic pages (E48) | 18 Nov | proposed; it waited for scores that have long been in | a plan |
 | Publish the reader and its draft to Hugging Face (E55) | 18 Nov | queued; names and public or private are Gabriel's | Gabriel |
 | NVFP4 and MXFP8 for the reader (E57) | 18 Nov | "still not looked up" | reading, then a test |
-| NeMo Data Designer as the harness (E29) | 16 Nov | queued, never started | a decision: still wanted? |
 | **The generator (Morgan's hand-over)** | | | |
 | The soak run (E84) | 5 Dec | running since 6 Dec 17:18 | by itself, about 4.5 hours |
 | The read side of S3 (E83), ConvRot as default, the image pushed, the diffu-batch PR, `--dp-size` | 3 Dec | each waits for Gabriel's word | Gabriel |
