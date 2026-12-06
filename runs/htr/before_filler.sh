@@ -9,5 +9,8 @@
 # not do the soak test on both gpus"): about 4.5 hours; it stops Jev on GPU 1 for that long and starts it again.
 cd /home/gabriel/Desktop/diffu2 || exit 1
 bash runs/htr/sglang_soak.sh
+# 6 Dec: the test pages re-cut at the fold, read once more by the five readers (CURATION E85): about an hour, if
+# its script is there by then
+[ -f runs/htr/test_recut_read.sh ] && bash runs/htr/test_recut_read.sh
 bash runs/htr/rl_full.sh
 GPU=2 ORDER="b a.rev" bash runs/htr/jev_band.sh
