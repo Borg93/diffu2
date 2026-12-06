@@ -4,7 +4,7 @@ The ledger of the curation work: what was measured, what was seen, what works, w
 it the day a thing is learnt. The code is `packages/curate` (`diffu-curate`); the reader runs are in
 [HTR_RUNS.md](HTR_RUNS.md).
 
-## Start here: state and task list (updated 17 Nov 20:15: the first curated set is training, E38)
+## Start here: state and task list (the newest note first)
 
 **6 Dec 17:00.** The night of 5 Dec: E76 ended (7.16 %: equal to our best within the test's noise, E76's row); the soak run stopped itself before its first page (its guard took its own container, user 10001, for another user's process) and the full-size RL run ended after 15 minutes (the mining held all 8,192 candidate pages in memory: 480 of 503 GB, Ray ended the worker, and its retry met the first try's folder, "File exists"). GPU 2 then ran Jev for 20 hours (482,640 scans scored by 6 Dec 16:49, both cards together). **Repaired 6 Dec** (Gabriel: "recover and fix"): the guard knows its containers by their cgroup (`sglang_soak.sh`), the evaluation reads 512 pages at a time and a worker Ray ends is not run again (`rlvr/htr_evaluate.py`). Jev on GPU 2 stopped by hand; `runs/htr/recover_6dec.sh` (tmux `gpu2`): each repair on a short trial, then the queue as it was (the soak run on GPU 2 and GPU 1, the full-size RL run, Jev, the filler). Jev goes on on GPU 1 until the soak run takes the card.
 

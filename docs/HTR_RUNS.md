@@ -3,8 +3,9 @@
 The full runs that are meant to beat Riksarkivet's Swedish Lion TrOCR
 (`Riksarkivet/swedish-lion-trocr-large-handwritten-char`) on its own data. How the sets and the trainings are made, and
 why each choice: [lion_data_prep/README.md](../packages/htr_train/lion_data_prep/README.md). The design behind
-`htr-train`: [HTR_TRAIN.md](HTR_TRAIN.md). This page holds what is running, what is queued after it, what has been
-measured, and what comes next. Update it when any of those changes.
+`htr-train`: [HTR_TRAIN.md](HTR_TRAIN.md). This page holds the line and page readers' runs of 4 to 22 Nov, what they
+measured, and the lessons of the runs since. What runs now and what is queued is in
+[CURATION.md](CURATION.md), "Start here", and each experiment's result in its register.
 
 Paths are relative to the checkout on dmlpai01 (`~/Desktop/diffu2`). `runs/` is git-ignored (its outputs stay on that
 disk); the scripts in it that matter are force-added. Scripts of finished experiments named below were removed in the
@@ -17,7 +18,7 @@ cleanup of 25 Nov (CURATION E73) and are in git before commit `a6434ba` (untrack
 - Packing is off for MiniCPM-OCR and Jev: Qwen3.5's linear attention carries state from one packed sample into the
   next.
 
-## Now: `minicpm-all` (MiniCPM-OCR, full fine-tune)
+## `minicpm-all` (MiniCPM-OCR, full fine-tune; 4 to 8 Nov)
 
 - **Spec:** `packages/htr_train/lion_data_prep/configs/minicpm_all.yaml`
   - **Data:** 1,481,877 training lines (scaled, white outside their polygon) and 83,072 training regions.
@@ -46,7 +47,7 @@ Each resume is `runs/htr/minicpm-all/run_resume.sh`:
 - Its log is `runs/htr/minicpm-all/resume_loop.log`.
 - When the training finishes it writes `runs/htr/pipeline_markers/minicpm_train.done` and starts the queue below.
 
-### Queued after it: `after_minicpm.sh`
+### The queue after it: `after_minicpm.sh` (8 Nov)
 
 Started 8 Nov 21:55, when the training was stopped. Each step leaves a marker in `runs/htr/pipeline_markers`, so running the
 script again resumes after the last finished step.
@@ -693,7 +694,7 @@ In `runs/htr/analysis/` (on disk, not in git). Once a curation step is chosen, i
 
 Run them with `packages/htr_train/envs/minicpm/.venv/bin/python`.
 
-## Next, in order
+## Next, as planned on 11 Nov (the plan since is CURATION.md's task list and register)
 
 The order the user set: finish this run, then Jev, then the DSpark draft, each published to the Hub. That chain is
 queued above. Then:
@@ -751,7 +752,7 @@ queued above. Then:
 A 4th epoch of the same data has the weakest case: the curve is flattening, and item 2 targets the small collections
 more cheaply.
 
-## Waiting on the user
+## Waiting on the user (11 Nov)
 
 - Where the batch output (PAGE/ALTO) and its scans are, and whether `volym_batch_lista.db` lists that batch.
 - Whether to add item 5 (Jev choosing between the two readings) to the queue, after Jev.
