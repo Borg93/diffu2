@@ -6,6 +6,54 @@ it the day a thing is learnt. The code is `packages/curate` (`diffu-curate`); th
 
 ## Start here: state and task list (the newest note first)
 
+**6 Dec 18:40: everything unfinished, in one list (Gabriel: "bad at documenting and keep tracking on what's has been done and not finish").** The rows said it, scattered: Toponymy stood three weeks as a column's "to do". This list is the one place; a thing leaves it only with its result in its row. Kept up with every report.
+
+| Unfinished | Since | Where it stands | What it needs |
+|---|---|---|---|
+| **Clusters and their names** | | | |
+| Toponymy names for the clusters (`cluster_name`; backlog 6 and 9) | 15 Nov | never run; how to run it against our server is written down ("The vision-language model describing scans") | the model server, the captions, an hour or so of GPU |
+| EVoC with SCALAR over every scan (E25: "to repeat and to tune") | 16 Nov | run on 14,985 described scans with Qwen's vectors alone (7 % unclustered); the pools' 64 clusters are k-means, never compared with it | CPU and some GPU; a comparison with the k-means clusters by eye |
+| HiRank for odd scans (E25) | 16 Nov | first run did not find them (AUC 0.18); the repeat never made | a decision: tune it or drop it |
+| E21's clusters looked at by eye | 16 Nov | numbers only | an hour of looking |
+| No script makes `scan_map.lance` (the `cluster` column) | 6 Dec | found by the move into the package | find it in git or write it again |
+| **Captions and descriptions** | | | |
+| VL captions for more than 130,666 scans (Gabriel 6 Dec: "We want the vl captions") | 17 Nov | 4 % of the pools; "too slow for every scan" was never timed on a quiet card | a timing on GPU 2, then the cost in days |
+| `qwen8b` as a column | 17 Nov | 130,733 vectors lie in `scan_embeddings.lance`, not joined | a join (CPU) |
+| **Label quality** | | | |
+| A quality column for our reader's own reading (Kumo with the reader's error on the GT as target) | 6 Dec | proposed; today's `quality_*` judge the old label | CPU, small |
+| What reader disagreement is worth alone, beside each other column alone | 6 Dec | proposed (Gabriel doubts it; it assumes a good reader) | CPU, small |
+| Calibration per single page (backlog 2) | 14 Nov | not started as planned; E68's Kumo scores are per scan | the single-page table first |
+| The writing layer on real misses (E11: "real misses untested") | 15 Nov | `covered` is on every scan (E61); its lowest pages never sampled and looked at | an hour of looking |
+| Consensus entropy (E28) | 16 Nov | queued, never started | LightOnOCR-3's readings of the calibration scans (GPU) |
+| Jev over the band (E82), its join | 4 Dec | 482,640 scans scored, 20,000 joined; GPU 2's half waits behind the RL run | the run's end, then `columns jev` |
+| **Cutting to single pages** | | | |
+| The test pages re-cut at the fold, re-scored (E85) | 6 Dec | built (199 pages); the five readers read them after the soak run | by itself tonight |
+| The GT's training pages re-cut (E85) | 6 Dec | counted: 16.6 % of cuts more than 3 % off the fold, 163 scans written across it; a sample not yet looked at | a look; then with the next fine-tune |
+| The two partial truths mended (E22, E76) | 16 Nov | known three weeks, still in the test set | transcribe two pages, or leave them out for good |
+| Openings without a fold line: the trained placer (backlog 1, E26) | 17 Nov | about one opening in ten | not started |
+| One single-page Lance table of pointers (backlog 1) | 14 Nov | `train_pages.lance` is step 1 (E67); cutting at export and S3 left | Gabriel: which store and bucket |
+| **Tables** | | | |
+| Tables to structured HTML, a table model of its own (E49, E56) | 18 Nov | decided, not started; first looks at NVIDIA's table models done (E45, E46: "uses not yet tried") | a plan and GPU time |
+| Double and triple pass (E53), the repository's postprocessing (E54) | 18 Nov | queued behind E49 | E49 |
+| Nemotron OCR v2's detector (E47) | 18 Nov | queued, never started | GPU |
+| **The reader** | | | |
+| The full-size RL run (E81) | 4 Dec | fixed 6 Dec, starts after the soak run and the re-read | by itself, about 21 hours |
+| A second seed of one fine-tune, for the run-to-run spread (E76) | 5 Dec | proposed | 19 hours of GPU; Gabriel's word |
+| The second round of pretraining with synthetic pages (E48) | 18 Nov | proposed; it waited for scores that have long been in | a plan |
+| Publish the reader and its draft to Hugging Face (E55) | 18 Nov | queued; names and public or private are Gabriel's | Gabriel |
+| NVFP4 and MXFP8 for the reader (E57) | 18 Nov | "still not looked up" | reading, then a test |
+| NeMo Data Designer as the harness (E29) | 16 Nov | queued, never started | a decision: still wanted? |
+| **The generator (Morgan's hand-over)** | | | |
+| The soak run (E84) | 5 Dec | running since 6 Dec 17:18 | by itself, about 4.5 hours |
+| The read side of S3 (E83), ConvRot as default, the image pushed, the diffu-batch PR, `--dp-size` | 3 Dec | each waits for Gabriel's word | Gabriel |
+| **The code** | | | |
+| The four `columns heads` fits run once | 6 Dec | moved, checked by import alone | a quiet CPU |
+| `columns_refresh.sh` and `jev_band.sh` pointed at the commands, the three shims removed | 6 Dec | waits for them not to run | the queue |
+| The tools still in `prototypes/` into the package (`compare_reads`, `to_lance`, `stage_pool`, `page_columns_to_lance`, `loop_scan`, `read_disagreement`, `selftrain_set`) | 6 Dec | not started | CPU |
+| 15 finished experiment scripts deleted (none of clustering, embeddings, captions or the writing layer) | 6 Dec | proposed; only on Gabriel's word | Gabriel |
+| E73's Phase 2: the MiniCPM line reader's legacy routes | 25 Nov | "waiting for a decision" | Gabriel |
+
+
 **6 Dec 18:10: the column steps are commands.** The scripts that fill the scan table's columns moved from `runs/htr/curate/prototypes/` into the package: `diffu-curate columns state | embed | vectors | heads | language | marks | cut-head | folds | clusters | orientation | page-checks | jev | quality | vl-describe | vl-ask` (old path to command: `packages/curate/README.md`; each run beside its old script on a copy of 840 rows and equal, but the four `heads` fits, checked by import alone). Rows below name the scripts as they were; `git log --follow` on a `columns/` module finds them. Shims stay at `column_state.py`, `page_checks_to_lance.py` and `jev_to_lance.py` until `curate/columns_refresh.sh` and `jev_band.sh` are pointed at the commands (not while they run). `scalar_hirank.py` stays a prototype; no script in the repository makes `scan_map.lance`, where `cluster` comes from.
 
 **6 Dec 17:00.** The night of 5 Dec: E76 ended (7.16 %: equal to our best within the test's noise, E76's row); the soak run stopped itself before its first page (its guard took its own container, user 10001, for another user's process) and the full-size RL run ended after 15 minutes (the mining held all 8,192 candidate pages in memory: 480 of 503 GB, Ray ended the worker, and its retry met the first try's folder, "File exists"). GPU 2 then ran Jev for 20 hours (482,640 scans scored by 6 Dec 16:49, both cards together). **Repaired 6 Dec** (Gabriel: "recover and fix"): the guard knows its containers by their cgroup (`sglang_soak.sh`), the evaluation reads 512 pages at a time and a worker Ray ends is not run again (`rlvr/htr_evaluate.py`). Jev on GPU 2 stopped by hand; `runs/htr/recover_6dec.sh` (tmux `gpu2`): each repair on a short trial, then the queue as it was (the soak run on GPU 2 and GPU 1, the full-size RL run, Jev, the filler). Jev goes on on GPU 1 until the soak run takes the card.
@@ -93,8 +141,8 @@ archives (the pools are mostly microfilm of a few series)? Start task 8? SAM 3 n
 ### Columns asked for (Gabriel, 17 Nov): the one dataset every training set is filtered from
 
 One Lance dataset over every scan, every check a column, so that a training set, and a set of tables apart, is a
-filter. **The list of columns is `WANTED` in `runs/htr/curate/prototypes/column_state.py`; the table below is that
-script's output, read from `scans.lance` itself (18 Nov 11:45, with the 860,000 scans of E40's run embedded by then). Run it at the start of a session and after every
+filter. **The list of columns is `WANTED` in `diffu_curate.columns.state`; the table below is `diffu-curate columns state`'s
+output, read from `scans.lance` itself (pasted 6 Dec 18:40; the paste before it was of 18 Nov and said **missing** of columns filled since). Run it at the start of a session and after every
 join, and paste its output here; add a line to `WANTED` the day a column is asked for.** Order of work: vectors and
 folds for every scan (E40), then the heads' columns (`head_cut`, `table`, kind), orientation, the writing layer, Jev
 on the calibration scans, clusters and names for every scan, the vectors' place (read the Lance skill first).
@@ -104,30 +152,31 @@ on the calibration scans, clusters and names for every scan, the vectors' place 
 | `page_confidence` | the old pipeline's confidence | 3,153,409 | diffu-curate features |
 | `polygon_cover` | statistics of the old labels (lines, digits, cover ...) | 3,154,257 | diffu-curate features |
 | `gutter_score` | the small gutter network's opening score | 3,154,180 | diffu-curate gutter |
-| `saturation` | greyscale microfilm (near 0) or colour scan | 860,000 | embed_pool.py (E40), with the vectors |
-| `vl_caption` | the VL model's caption | 100,083 | vl_describe.py (a sample: too slow for every scan) |
-| `vl_kind` | the VL model's kind of scan | 100,083 | vl_describe.py, then a head for every scan |
-| `vl_writing_layout` | table or running text, by the VL model | 99,831 | vl_ask2.py |
-| `is_table` | table or running text for every scan, by a head | 889,169 | pool_columns.py (E40), with table_p |
-| `kind` | the kind of scan for every scan, by a head | 889,169 | pool_columns.py (E40), with kind_p |
-| `layout` | opening, single page ... for every scan, by a head | 889,169 | pool_columns.py (E40), with layout_p |
-| `cut_class` | the hand marks' class for every scan, by a head on the patch vectors | 889,169 | pool_columns.py (E40), with cut_p |
-| `colour` | a colour scan or greyscale microfilm | 860,000 | pool_columns.py (E40), from saturation |
-| `vl_turned` | turned writing, by the VL model | 99,831 | vl_ask2.py |
-| `orientation` | which way up the writing is, by the small network | **missing** | to do: orientation.py over the pools |
-| `mark` | the class marked by hand (cut, no_cut, single, not_a_page, odd) | 13,481 | marks_to_lance.py |
-| `head_cut` | the hand marks' class by the head on Qwen's vectors (described scans only) | 100,148 | cut_head.py |
-| `fold_x` | where the fold is | 468,105 | place_folds.py; for every scan after E40 |
-| `fold_found` | whether a fold line was found | 468,105 | place_folds.py |
-| `cluster` | the cluster on the map of 14,985 scans (50 clusters on Qwen's vectors) | 13,290 | scalar_hirank.py; for every scan by a head once the clusters are named |
-| `cluster_name` | the cluster's name | **missing** | to do: Toponymy |
-| `covered` | writing layer: share of the writing under a label | **missing** | to do: writing_eval.py's layer over the pools |
-| `jev_page` | Jev's score of the page's lines | **missing** | to do: first on the calibration scans |
-| `read_disagreement` | our reader against the old label | **missing** | pages.lance holds it for 64,950 pages; to do on the trusted pages |
-| `dinov3` | DINOv3's vector of the scan | **missing** | embed_pool.py (E40) makes it (Parquet parts); a column when the run has ended, 13 GB a model |
-| `tipsv2` | TIPSv2's vector of the scan | **missing** | embed_pool.py (E40) |
+| `saturation` | greyscale microfilm (near 0) or colour scan | 3,068,911 | diffu-curate columns embed (E40), with the vectors |
+| `vl_caption` | the VL model's caption | 100,083 | diffu-curate columns vl-describe (a sample: too slow for every scan) |
+| `vl_kind` | the VL model's kind of scan | 100,083 | diffu-curate columns vl-describe, then a head for every scan |
+| `vl_writing_layout` | table or running text, by the VL model | 99,831 | diffu-curate columns vl-ask |
+| `is_table` | table or running text for every scan, by a head | 3,070,118 | diffu-curate columns heads apply (E40), with table_p |
+| `kind` | the kind of scan for every scan, by a head | 3,070,118 | diffu-curate columns heads apply (E40), with kind_p |
+| `layout` | opening, single page ... for every scan, by a head | 3,070,118 | diffu-curate columns heads apply (E40), with layout_p |
+| `cut_class` | the hand marks' class for every scan, by a head on the patch vectors | 3,070,118 | diffu-curate columns heads apply (E40), with cut_p |
+| `language` | the language of the scan's text (the old label's, by lingua), with language_p | 2,966,947 | diffu-curate columns language (E64) |
+| `colour` | a colour scan or greyscale microfilm | 3,068,911 | diffu-curate columns heads apply (E40), from saturation |
+| `vl_turned` | turned writing, by the VL model | 99,831 | diffu-curate columns vl-ask |
+| `turned` | a page of the scan is turned (the orientation network, above 0.9); scans whose pages are in a built set | 2,297,791 | diffu-curate columns orientation, columns page-checks (E58) |
+| `mark` | the class marked by hand (cut, no_cut, single, not_a_page, odd) | 15,879 | diffu-curate columns marks |
+| `head_cut` | the hand marks' class by the head on Qwen's vectors (described scans only) | 100,148 | diffu-curate columns cut-head |
+| `fold_x` | where the fold is | 2,919,541 | diffu-curate columns folds, joined by columns marks; for every scan after E40 |
+| `fold_found` | whether a fold line was found | 2,919,541 | diffu-curate columns folds, joined by columns marks |
+| `cluster` | the cluster on the first map of 14,985 scans (50 clusters on Qwen's vectors) | 13,290 | prototypes/scalar_hirank.py (E25); diffu-curate columns marks |
+| `pool_cluster_name` | the scan's cluster of 64 (k-means on pca) and its name (with pool_cluster) | 3,070,118 | diffu-curate columns clusters (E65) |
+| `covered` | writing layer: the share of the writing that lies under a label (with written, labelled, filled) | 3,068,911 | diffu-curate writing (E61) |
+| `jev_page` | Jev's mean score of the scan's lines (with jev_low, jev_worst, jev_lines); the scans scored so far | 20,000 | diffu-htr-train jev, diffu-curate columns jev (E62) |
+| `read_disagreement` | our reader against the old label, the scan's pages together (with pages_read, read_looped); scans read so far | 2,295,429 | runs/htr/verify/parse_vllm_pool_read.py, diffu-curate columns page-checks (E59) |
+| `dinov3` | DINOv3's vector of the scan (2,048 numbers, 16-bit) | 3,068,911 | diffu-curate columns embed, joined by columns vectors (E40) |
+| `tipsv2` | TIPSv2's vector of the scan (2,048 numbers, 16-bit) | 3,068,911 | diffu-curate columns embed, joined by columns vectors (E40) |
 | `qwen8b` | Qwen3-VL-Embedding 8B's vector | **missing** | scan_embeddings.lance holds 130,733 |
-| `pca` | the first 64 principal components of the two models' vectors (82 % of the variance), 16-bit | 889,169 | pool_columns.py (E40), heads/pca.npz |
+| `pca` | the first 64 principal components of the two models' vectors (82 % of the variance), 16-bit | 3,070,118 | diffu-curate columns heads apply (E40), heads/pca.npz |
 
 
 **The artifacts.** Results: claude.ai/artifact/VFK6knSmeTYdhGXcE1Yzsq (17 Nov; source a scratch file of one session, read it with the Artifact tool before changing it). Verdicts of all 38 experiments with two archify diagrams: claude.ai/artifact/98423D2V376HLajHfbhpS2 (17 Nov 20:15); its sources are kept in `runs/htr/curate/artifact/verdicts/` (the two diagram specs, `build.py`, `template.html`, `snapshots.sh`). The first artifact (HXE6bQA4rhE5AkS9JvNkVm) is not writable from this account.
