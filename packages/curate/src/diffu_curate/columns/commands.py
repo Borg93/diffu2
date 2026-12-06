@@ -155,14 +155,6 @@ def marks(home: Home = CURATE) -> None:
     join_marks(home)
 
 
-@app.command("cut-head")
-def cut_head(home: Home = CURATE) -> None:
-    """Fit the head on Qwen's vectors to the hand marks and join head_cut and head_p_cut (E36)."""
-    from diffu_curate.columns.cut_head import fit_cut_head
-
-    fit_cut_head(home)
-
-
 @app.command()
 def folds(
     workers: Annotated[int, typer.Argument(help="processes placing folds")] = 16,

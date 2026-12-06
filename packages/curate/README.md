@@ -41,7 +41,6 @@ repository's root (`--home` names another curation folder); a step that joins ru
     diffu-curate columns heads fit|fit-marks|fit-pca|check|apply|report  # heads on the vectors: cut_class, kind ...
     diffu-curate columns language detect|join OUT_DIR  # language, language_p (detect needs --with lingua-language-detector)
     diffu-curate columns marks                         # hand marks, clicked and placed folds, the map's clusters
-    diffu-curate columns cut-head                      # head_cut, head_p_cut on Qwen's vectors
     diffu-curate columns folds [WORKERS] [--pool]      # folds placed at full resolution, into folds.lance
     diffu-curate columns clusters [K]                  # pool_cluster, pool_cluster_name
     diffu-curate columns orientation STEM OUT [LIMIT]  # which way up every page of a reader set is (CPU)

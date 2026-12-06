@@ -46,10 +46,6 @@ WANTED = {  # column of scans.lance: (what it says, what makes it)
         "diffu-curate columns orientation, columns page-checks (E58)",
     ),
     "mark": ("the class marked by hand (cut, no_cut, single, not_a_page, odd)", "diffu-curate columns marks"),
-    "head_cut": (
-        "the hand marks' class by the head on Qwen's vectors (described scans only)",
-        "diffu-curate columns cut-head",
-    ),
     "fold_x": ("where the fold is", "diffu-curate columns folds, joined by columns marks; for every scan after E40"),
     "fold_found": ("whether a fold line was found", "diffu-curate columns folds, joined by columns marks"),
     "cluster": (

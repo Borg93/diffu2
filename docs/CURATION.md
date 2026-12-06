@@ -6,6 +6,8 @@ it the day a thing is learnt. The code is `packages/curate` (`diffu-curate`); th
 
 ## Start here: state and task list (the newest note first)
 
+**6 Dec 19:00: `head_cut` thrown (Gabriel: "Head cut throw").** The older head on Qwen's vectors (130,733 scans) is gone: columns `head_cut` and `head_p_cut` dropped from `scans.lance` (version 122 tagged `before-head-cut-dropped-06dec`, now 123, 83 columns), with `diffu-curate columns cut-head` and `prototypes/stage_trusted.py`, the builder of E38's trusted set and their only reader (`stage_pool.py` builds the sets since E40, on `cut_class`). The trusted set itself is built and stays.
+
 **6 Dec 18:40: everything unfinished, in one list (Gabriel: "bad at documenting and keep tracking on what's has been done and not finish").** The rows said it, scattered: Toponymy stood three weeks as a column's "to do". This list is the one place; a thing leaves it only with its result in its row. Kept up with every report.
 
 | Unfinished | Since | Where it stands | What it needs |
@@ -165,7 +167,6 @@ on the calibration scans, clusters and names for every scan, the vectors' place 
 | `vl_turned` | turned writing, by the VL model | 99,831 | diffu-curate columns vl-ask |
 | `turned` | a page of the scan is turned (the orientation network, above 0.9); scans whose pages are in a built set | 2,297,791 | diffu-curate columns orientation, columns page-checks (E58) |
 | `mark` | the class marked by hand (cut, no_cut, single, not_a_page, odd) | 15,879 | diffu-curate columns marks |
-| `head_cut` | the hand marks' class by the head on Qwen's vectors (described scans only) | 100,148 | diffu-curate columns cut-head |
 | `fold_x` | where the fold is | 2,919,541 | diffu-curate columns folds, joined by columns marks; for every scan after E40 |
 | `fold_found` | whether a fold line was found | 2,919,541 | diffu-curate columns folds, joined by columns marks |
 | `cluster` | the cluster on the first map of 14,985 scans (50 clusters on Qwen's vectors) | 13,290 | prototypes/scalar_hirank.py (E25); diffu-curate columns marks |
