@@ -6,6 +6,8 @@ it the day a thing is learnt. The code is `packages/curate` (`diffu-curate`); th
 
 ## Start here: state and task list (the newest note first)
 
+**6 Dec 21:00: 24 of the GT's far-off cuts looked at (E85).** `prototypes/gt_cuts_look.py`, eight scans from each band of distance between the training cut and the fold found (3 to 5 %, 5 to 8 %, over 8 % of the width; sheets in `/mnt/scratch/gabriel/htr/gt_cuts_1206/look/`). The fold found is the real fold in all 24. The training cut lies in the gap between the two pages' labelled lines, so it cuts no labelled line; where one page is empty or has a wide margin it lands far from the fold, and the page image then holds a strip of blank paper from its neighbour (23 of 24). In 1 of 24 a margin note left of the fold goes to the right page. So the far-off cuts are mostly harmless to the labels; what a re-cut would change is the few margin notes (4 of 199 truths on the test pages).
+
 **6 Dec 20:20: the order (the backlog in one place; the table below holds every line's detail).**
 
 1. *Running by itself tonight, GPUs 2 and 1:* the soak run (E84; 323 of 500 pages at 20:08, to about 21:40) → `covered` per page over 50,966 openings (E86; 25 minutes, beside the next) → the five readers on the re-cut test pages (E85; 40 minutes) → the full-size RL run (E81; 21 hours, to about 19:30 on 7 Dec) → Jev's half on GPU 2 (E82). Jev's other half goes on by itself on GPU 1 while that card is idle.
@@ -43,7 +45,7 @@ it the day a thing is learnt. The code is `packages/curate` (`diffu-curate`); th
 | Jev over the band (E82), its join | 4 Dec | 482,640 scans scored, 20,000 joined; GPU 2's half waits behind the RL run | the run's end, then `columns jev` |
 | **Cutting to single pages** | | | |
 | The test pages re-cut at the fold, re-scored (E85) | 6 Dec | built (199 pages); the five readers read them after the soak run | by itself tonight |
-| The GT's training pages re-cut (E85) | 6 Dec | counted: 16.6 % of cuts more than 3 % off the fold, 163 scans written across it; a sample not yet looked at | a look; then with the next fine-tune |
+| The GT's training pages re-cut (E85) | 6 Dec | counted: 16.6 % of cuts more than 3 % off the fold, 163 scans written across it; **24 far-off cuts looked at 6 Dec 21:00:** the fold found is the real fold in 24 of 24; the old cut never goes through a labelled line (it lies between the two pages' lines by construction), so in 23 the difference is a strip of blank margin or of an empty page; in 1 a margin note falls on the wrong page. Low priority: no fine-tune for this alone | with the next fine-tune that is run anyway; the re-cut test scores say how much it matters |
 | The two partial truths mended (E22, E76) | 16 Nov | known three weeks, still in the test set | transcribe two pages, or leave them out for good |
 | Openings without a fold line: the trained placer (backlog 1, E26) | 17 Nov | about one opening in ten | not started |
 | One single-page Lance table of pointers (backlog 1) | 14 Nov | `train_pages.lance` is step 1 (E67); cutting at export and S3 left | Gabriel: which store and bucket |
