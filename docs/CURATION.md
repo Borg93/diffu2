@@ -6,6 +6,8 @@ it the day a thing is learnt. The code is `packages/curate` (`diffu-curate`); th
 
 ## Start here: state and task list (the newest note first)
 
+**6 Dec 20:10, decided (Gabriel):** SCALAR skipped ("i dont beleive scalar will help"), HiRank dropped for now, consensus entropy (E28) dropped ("we need models that are somewhat good togheter which is not very often for certain material"). Toponymy: yes. Quality on single pages. The clusters looked at by eye after Toponymy.
+
 **6 Dec 19:50: the writing layer finds real missing labels (E11's "real misses untested", closed).** 64 pool scans of handwritten running text drawn by band of `covered` and looked at (`prototypes/writing_misses_look.py`, sheets in `/mnt/scratch/gabriel/htr/writing_misses_1206/`; red: writing outside the labels' region). Under 0.3 (8,294 scans): all 16 have a whole page or block of writing without a label. 0.3 to 0.6 (34,525): about 14 of 16 the same, typically one page of an opening unlabelled. 0.6 to 0.8 (52,664): about 11 of 16 a real block or a margin column missed; the rest show-through from the other side of the leaf, or a loose slip. Over 0.95 (1,896,750): none of 16. So `covered` under 0.6 is a filter to use as it is (42,819 scans), and 0.6 to 0.8 needs the show-through told apart. By eye, 16 a band: shares are rough. **Next:** per page (which side of the opening lacks the label), so the labelled page of such an opening can stay.
 
 **6 Dec 19:40, decided (Gabriel):** NeMo Data Designer (E29) dropped. Nemotron OCR v2's detector (E47) dropped ("why do we need it at all when we have nemotron parse 3.5": the reader gives its blocks' boxes, the writing layer checks for writing without a label). The writing layer's lowest pages looked at: do. Tables: later. The two pages with a partial truth (e6e45ddcae8c_right, 4c7c6e97ab16_left) are out of every test score from now: the figure reported is on the pages without them.
@@ -17,9 +19,7 @@ it the day a thing is learnt. The code is `packages/curate` (`diffu-curate`); th
 | Unfinished | Since | Where it stands | What it needs |
 |---|---|---|---|
 | **Clusters and their names** | | | |
-| Toponymy names for the clusters (`cluster_name`; backlog 6 and 9) | 15 Nov | never run; how to run it against our server is written down ("The vision-language model describing scans") | the model server, the captions, an hour or so of GPU |
-| EVoC with SCALAR over every scan (E25: "to repeat and to tune") | 16 Nov | run on 14,985 described scans with Qwen's vectors alone (7 % unclustered); the pools' 64 clusters are k-means, never compared with it | CPU and some GPU; a comparison with the k-means clusters by eye |
-| HiRank for odd scans (E25) | 16 Nov | first run did not find them (AUC 0.18); the repeat never made | a decision: tune it or drop it |
+| Toponymy on the described scans: its own clusters and their names from the captions (`cluster_name`; backlog 6 and 9) | 15 Nov | never run; **yes (Gabriel 6 Dec)**. To settle before it runs: which vectors (image alone: DINOv3 and TIPSv2; image and text: Qwen 8B), fast_hdbscan and PLSCAN on a UMAP map beside Toponymy's own clusterer (its source to be read: the README does not name its algorithm), and how the 3 million scans without a caption get a cluster (a head, measured on held-out volumes; not SCALAR) | the model server and a GPU after the RL run |
 | E21's clusters looked at by eye | 16 Nov | numbers only | an hour of looking |
 | No script makes `scan_map.lance` (the `cluster` column) | 6 Dec | found by the move into the package | find it in git or write it again |
 | **Captions and descriptions** | | | |
@@ -28,8 +28,7 @@ it the day a thing is learnt. The code is `packages/curate` (`diffu-curate`); th
 | **Label quality** | | | |
 | A quality column for our reader's own reading (Kumo with the reader's error on the GT as target) | 6 Dec | proposed; today's `quality_*` judge the old label | CPU, small |
 | What reader disagreement is worth alone, beside each other column alone | 6 Dec | proposed (Gabriel doubts it; it assumes a good reader) | CPU, small |
-| Calibration per single page (backlog 2) | 14 Nov | not started as planned; E68's Kumo scores are per scan | the single-page table first |
-| Consensus entropy (E28) | 16 Nov | queued, never started | LightOnOCR-3's readings of the calibration scans (GPU) |
+| Quality per single page, not per scan (backlog 2; Gabriel 6 Dec: "ofc it should be done on single pages") | 14 Nov | Kumo's scores and `covered` are per scan; per-page `covered` and `read_disagreement` exist for the built sets | the single-page table, then CPU |
 | Jev over the band (E82), its join | 4 Dec | 482,640 scans scored, 20,000 joined; GPU 2's half waits behind the RL run | the run's end, then `columns jev` |
 | **Cutting to single pages** | | | |
 | The test pages re-cut at the fold, re-scored (E85) | 6 Dec | built (199 pages); the five readers read them after the soak run | by itself tonight |
