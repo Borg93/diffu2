@@ -1,0 +1,10 @@
+{
+ "table": "runs/htr/curate/train_pages.lance",
+ "tag": "pretrain-recipe-07dec",
+ "filter": "is_table = false AND table_p < 0.1 AND kind IN ('handwritten_text', 'handwritten_table_or_ledger') AND page_covered >= 0.9 AND page_turn = 0 AND read_looped = false",
+ "seed": 0,
+ "size": null,
+ "answer": "target",
+ "image": "page_image",
+ "prompt": "<image></s><s><predict_bbox><predict_classes><output_markdown><predict_text_in_pic>"
+}
