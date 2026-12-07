@@ -11,12 +11,15 @@ manifest it was made from (its record's, or ``--pairs``: a set's ``train.jsonl``
 its ``scanned/`` records and its ``pages/`` and ``windows/`` images. One page is almost always one hand, so the crops
 are the target's scribe for certain. A window's crops come from its sibling window: the window of its page its row
 names as its sample, else another window of its page (picked by ``--seed``) sharing none of its lines; a whole page's
-from its own other regions, never a region's own. Each source is changed by the entry's look change as its sample was
+from its own other regions, never a region's own, or with ``--pages-from-sample`` from its sample page (the page of its
+volume its row names): a page's other regions are mostly a page number or a heading, a sample page's hold blocks of
+writing. Each source is changed by the entry's look change as its sample was
 (``diffu_moss.train.cache.styled``) before its crops are cut, and the crops are written as PNG files.
 
 An entry is left out, and counted by its reason, when its form takes no sample, it took a hand change (its target's
 lines moved off their recorded boxes), its target is a whole page and the build serves windows alone
-(``--windows-only``), its window has no sibling sharing none of its lines, its target has no handwritten line, or no
+(``--windows-only``), its window has no sibling sharing none of its lines, its sample page is itself or not a page of
+the set (``--pages-from-sample``), its target has no handwritten line, or no
 region of it has another region to be given. Written under ``--out``: ``crops/<entry>_<k>.png``,
 ``region_crops.jsonl`` (a row an entry served: :class:`diffu_moss.train.region_crops.RegionCropRow`) and, last,
 ``region_crops.json`` (:class:`diffu_moss.train.region_crops.RegionCropBuild`).
@@ -62,14 +65,16 @@ class Skipped(StrEnum):
     HAND_CHANGE = "hand change"  # its target's lines no longer lie in their recorded boxes
     WHOLE_PAGE = "whole page"  # its target is a whole page and the build serves windows alone
     NO_SIBLING = "no sibling"  # its window's page has no other window sharing none of its lines
+    NO_SAMPLE_PAGE = "no sample page"  # its sample page is itself, or no page of the set
     NO_HANDWRITING = "no handwriting"  # its target has no handwritten line
     NO_OTHER_REGION = "no other region"  # none of its regions has a source region holding none of its lines
 
 
 class RegionCropSettings(BaseModel):
     """Where the crops lie (over their region's box, or beside the page in its rows), their largest size (px), the
-    seed that orders a source's regions and picks a window's sibling where its row names none, and whether whole-page
-    targets are left out (``windows_only``)."""
+    seed that orders a source's regions and picks a window's sibling where its row names none, whether whole-page
+    targets are left out (``windows_only``), and whether a whole page's crops are cut from its sample page in place of
+    its own other regions (``pages_from_sample``)."""
 
     model_config = ConfigDict(frozen=True)
 
@@ -78,6 +83,7 @@ class RegionCropSettings(BaseModel):
     max_height: int = Field(default=512, ge=16)
     seed: int = 0
     windows_only: bool = False
+    pages_from_sample: bool = False
 
 
 class Source(BaseModel):
@@ -101,13 +107,31 @@ def sibling_of(row: PagePairRow, page: PageRecord, target: WindowRecord, seed: i
     )
 
 
+def sample_page_of(row: PagePairRow, page_of: Callable[[str], PageRecord], pairs_dir: Path) -> Source | None:
+    """The sample page a whole-page row names, as a source of crops; None when it is the row's own page or no page of
+    the set at ``pairs_dir`` (no record, or no image under ``pages/``)."""
+    named = row.sample or Path(row.reference).stem
+    image = pairs_dir / PAGES / f"{named}.jpg"
+    if named == row.id or not image.is_file():
+        return None
+    try:
+        page = page_of(named)
+    except (FileNotFoundError, StopIteration):
+        return None
+    return Source(image=image, size=page.size, lines=page.lines)
+
+
 def row_source(
-    row: PagePairRow, page_of: Callable[[str], PageRecord], pairs_dir: Path, seed: int
+    row: PagePairRow, page_of: Callable[[str], PageRecord], pairs_dir: Path, settings: RegionCropSettings
 ) -> tuple[Planned, Source | None]:
-    """A row's target as planned, and the source its crops are cut from: a whole page's own image, a window's
-    sibling's (:func:`sibling_of`; None when it has none), in the set at ``pairs_dir``."""
+    """A row's target as planned, and the source its crops are cut from: a whole page's own image, or its sample
+    page's (``settings.pages_from_sample``, :func:`sample_page_of`); a window's sibling's (:func:`sibling_of`); None
+    when it has none, in the set at ``pairs_dir``."""
+    seed = settings.seed
     if row.window is None:
         page = page_of(row.id)
+        if settings.pages_from_sample:
+            return page, sample_page_of(row, page_of, pairs_dir)
         return page, Source(image=pairs_dir / PAGES / f"{page.id}.jpg", size=page.size, lines=page.lines)
     page = page_of(row.window.page)
     target = next(window for window in page.windows if window.id == row.id)
@@ -138,11 +162,12 @@ def entry_crops(
         raise ValueError(f"the cache's pair {entry.pair} has no row in the manifest: give the one it was made from")
     if settings.windows_only and rows[entry.pair].window is None:
         return Skipped.WHOLE_PAGE
-    target, source = row_source(rows[entry.pair], page_of, pairs_dir, settings.seed)
+    row = rows[entry.pair]
+    target, source = row_source(row, page_of, pairs_dir, settings)
     if entry.target_size != target.size:
         raise ValueError(f"{entry.pair} was cached at {entry.target_size} px, its set's record gives {target.size}")
     if source is None:
-        return Skipped.NO_SIBLING
+        return Skipped.NO_SAMPLE_PAGE if row.window is None else Skipped.NO_SIBLING
     try:
         crops = plan_region_crops(
             source.size,
@@ -210,6 +235,7 @@ def build_region_crops(
         max_height=settings.max_height,
         seed=settings.seed,
         windows_only=settings.windows_only,
+        pages_from_sample=settings.pages_from_sample,
         entries_read=len(entries),
         served=served,
         skipped=dict(sorted(skipped.items())),
@@ -237,11 +263,22 @@ def main(
     windows_only: Annotated[
         bool, typer.Option("--windows-only", help="serve window targets alone: whole pages are left out and counted")
     ] = False,
+    pages_from_sample: Annotated[
+        bool,
+        typer.Option(
+            "--pages-from-sample", help="cut a whole page's crops from its sample page, not from its own other regions"
+        ),
+    ] = False,
 ) -> None:
     """Give each entry of a page-pair cache a crop of another text region of its page for each of its regions."""
     try:
         settings = RegionCropSettings(
-            place=place, max_width=max_width, max_height=max_height, seed=seed, windows_only=windows_only
+            place=place,
+            max_width=max_width,
+            max_height=max_height,
+            seed=seed,
+            windows_only=windows_only,
+            pages_from_sample=pages_from_sample,
         )
         record = build_region_crops(cache, out, settings, pairs=pairs)
     except ValueError as error:  # a used dir, another cache's manifest: the arguments' fault

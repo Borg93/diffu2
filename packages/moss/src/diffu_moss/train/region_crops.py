@@ -100,8 +100,9 @@ class RegionCropRow(BaseModel):
 class RegionCropBuild(JsonRecord):
     """``region_crops.json``: what a manifest of region crops was built from and how (the cache and the page-pair manifest
     it read, where its crops lie, at most how wide and tall, the seed that orders a source's regions, whether it
-    served windows alone: left out of a build that served whole pages too), how many of the cache's entries it read and
-    served, and the rest by why each was left out."""
+    served windows alone: left out of a build that served whole pages too; whether a whole page's crops came from its
+    sample page: left out of a build that cut them from the page's own regions), how many of the cache's entries it read
+    and served, and the rest by why each was left out."""
 
     cache: str
     pairs: str
@@ -110,6 +111,7 @@ class RegionCropBuild(JsonRecord):
     max_height: int
     seed: int
     windows_only: bool = Field(default=False, exclude_if=lambda windows_only: not windows_only)
+    pages_from_sample: bool = Field(default=False, exclude_if=lambda from_sample: not from_sample)
     entries_read: int
     served: int
     skipped: dict[str, int]

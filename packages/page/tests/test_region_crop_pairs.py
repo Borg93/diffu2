@@ -16,7 +16,13 @@ from diffu_moss.train.region_crops import REGION_CROPS, RegionCropBuild, read_re
 from diffu_page.captions.prompt import LineRecord
 from diffu_page.data.evalset import read_jsonl
 from diffu_page.data.page_pairs import BuildSettings, ScanSettings, build, record_reader
-from diffu_page.data.region_crop_pairs import RegionCropSettings, Skipped, build_region_crops
+from diffu_page.data.region_crop_pairs import (
+    RegionCropSettings,
+    Skipped,
+    build_region_crops,
+    row_source,
+    sample_page_of,
+)
 from diffu_page.draw.line_samples import region_of
 
 VOLUME = Path("GT-RA_arjeplogs_tingslag_20260220", "Arjeplogs tingslag (1690-1700)", "Arjeplogs tingslag (1690-1700)")
@@ -182,6 +188,42 @@ def test_region_crops_for_windows_only_leave_out_whole_page_targets_counting_the
     assert (record.windows_only, record.entries_read, record.served) == (True, len(entries), both.served - len(whole))
     assert record.skipped == {**both.skipped, Skipped.WHOLE_PAGE.value: len(whole)}
     assert "windows_only" not in both.model_dump()  # a build of whole pages and windows records itself as before
+
+
+def test_region_crops_from_the_sample_page_cut_a_whole_pages_crops_from_the_page_its_row_names(
+    page_set: Path, page_cache: Path, built: Path, tmp_path: Path
+) -> None:
+    entries = {entry.file: entry for entry in read_entries(page_cache)}
+    rows = {row.id: row for row in read_jsonl(page_set / "train_siblings.jsonl", PagePairRow)}
+    page_of = record_reader(page_set)
+    own = read_region_crops(built / REGION_CROPS)
+    settings = RegionCropSettings(pages_from_sample=True)
+
+    record = build_region_crops(page_cache, tmp_path / "sampled", settings)
+
+    served = read_region_crops(tmp_path / "sampled" / REGION_CROPS)
+    whole = [row for row in served if "_w" not in row.pair]
+    assert whole and record.pages_from_sample
+    assert [row for row in served if "_w" in row.pair] == [row for row in own if "_w" in row.pair]  # windows as before
+    for served_row in whole:
+        row = rows[entries[served_row.entry].pair]
+        sample = page_of(Path(row.reference).stem)
+        target, source = row_source(row, page_of, page_set, settings)
+        assert source is not None and sample.id != row.id
+        assert (source.image, source.lines) == (page_set / "pages" / f"{sample.id}.jpg", sample.lines)
+        assert [crop.target for crop in served_row.crops] == list(_regions(target.lines))
+        assert all(crop.source in _regions(sample.lines) for crop in served_row.crops)
+
+
+def test_region_crops_from_the_sample_page_leave_out_a_page_that_is_its_own_sample(page_set: Path) -> None:
+    row = next(row for row in read_jsonl(page_set / "train_siblings.jsonl", PagePairRow) if row.window is None)
+    page_of = record_reader(page_set)
+
+    itself = sample_page_of(row.model_copy(update={"sample": row.id}), page_of, page_set)
+    unknown = sample_page_of(row.model_copy(update={"sample": "no_such_page"}), page_of, page_set)
+
+    assert (itself, unknown) == (None, None)
+    assert sample_page_of(row, page_of, page_set) is not None
 
 
 def test_region_crops_take_the_look_change_their_entry_took(page_cache: Path, built: Path) -> None:
