@@ -38,6 +38,25 @@ ANSWER = [
 ]  # fmt: skip
 IMAGE = ["width", "height", "aspect", "brightness", "contrast", "saturation", "dark_share", "edge_strength"]
 WRITING = ["written", "boxed", "written_in_boxes", "boxes_filled", "written_outside"]  # reader_quality_writing.py
+CERTAINTY = [
+    "logp_mean",
+    "logp_min",
+    "logp_q05",
+    "logp_q25",
+    "unsure_share",
+    "doubtful_share",
+    "margin_mean",
+    "margin_q10",
+    "entropy_mean",
+    "entropy_q90",
+    "line_logp_min",
+    "line_logp_q10",
+    "unsure_lines_share",
+    "run_logp_min",
+    "layout_logp_mean",
+    "overruled_share",
+]  # fmt: skip  (reader_quality_confidence.py: the reader's own token probabilities)
+SECOND = ["second_distance", "second_chars_ratio", "second_chars"]  # the second reader's agreement
 THREADS = int(os.environ.get("OMP_NUM_THREADS", 16))
 
 
@@ -54,7 +73,9 @@ def boosted(train: pd.DataFrame, test: pd.DataFrame, columns: list[str], target:
 def kumo(train: pd.DataFrame, test: pd.DataFrame, columns: list[str], target: str) -> np.ndarray:
     kind = "categorical" if target == "bad" else "numerical"
     frame = pd.concat([train, test])[[*columns, target]].reset_index(drop=True)
-    table = sdm.TableTensor.from_pandas(df=frame, stypes=sdm.infer_stypes(frame, overrides={target: kind}), device="cpu")
+    table = sdm.TableTensor.from_pandas(
+        df=frame, stypes=sdm.infer_stypes(frame, overrides={target: kind}), device="cpu"
+    )
     model = sdm.models.KumoTabular(device="cpu")
     model.fit(x=table[: len(train)].drop_columns(target), y=table[: len(train), target], num_estimators=8)
     out = model.predict(table[len(train) :].drop_columns(target))
@@ -103,6 +124,15 @@ def main() -> None:
         sets = [("answer", ANSWER), ("image", IMAGE), ("answer + image", ANSWER + IMAGE)]
         if set(WRITING) <= set(pages.columns):
             sets = [("answer", ANSWER), ("writing", WRITING), ("answer + writing", ANSWER + WRITING)]
+        if set(CERTAINTY) <= set(pages.columns):
+            held = ANSWER + [c for c in WRITING if c in pages.columns]
+            sets = [
+                ("answer + writing", held),
+                ("certainty", CERTAINTY),
+                ("answer + writing + certainty", held + CERTAINTY),
+            ]
+            if set(SECOND) <= set(pages.columns):
+                sets += [("second reader", SECOND), ("all", held + CERTAINTY + SECOND)]
         for columns_name, columns in sets:
             start = time.time()
             bad, cer = np.zeros(len(pages)), np.zeros(len(pages))
@@ -121,7 +151,11 @@ def main() -> None:
     pages.to_parquet(out)
     pd.DataFrame(rows).to_csv(out.with_suffix(".tsv"), sep="\t", index=False)
     alone = sorted(
-        ((max(a := roc_auc_score(pages.bad, pages[c].fillna(pages[c].median())), 1 - a), c) for c in ANSWER + IMAGE),
+        (
+            (max(a := roc_auc_score(pages.bad, pages[c].fillna(pages[c].median())), 1 - a), c)
+            for c in ANSWER + IMAGE + CERTAINTY + SECOND
+            if c in pages.columns
+        ),
         reverse=True,
     )[:10]
     print("one feature alone (AUC):", ", ".join(f"{c} {a:.3f}" for a, c in alone))
