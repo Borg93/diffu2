@@ -73,7 +73,7 @@ it the day a thing is learnt. The code is `packages/curate` (`diffu-curate`); th
 | Publish the reader and its draft to Hugging Face (E55) | 18 Nov | queued; names and public or private are Gabriel's | Gabriel |
 | NVFP4 and MXFP8 for the reader (E57) | 18 Nov | "still not looked up" | reading, then a test |
 | **The generator (Morgan's hand-over)** | | | |
-| The read side of S3 (E83), ConvRot as default, the image pushed, the diffu-batch PR, `--dp-size` | 3 Dec | each waits for Gabriel's word | Gabriel |
+| The read side of S3 (E83), ConvRot as default, the image pushed, the diffu-batch PR, `--dp-size` | 3 Dec | each waits for Gabriel's word; **7 Dec: the diffu-batch step written as a design note on a local branch, not pushed** (`/mnt/scratch/gabriel/src/diffu-batch`, branch `feat/sglang-engine`, `docs/superpowers/specs/2026-12-07-sglang-engine.md`: what diffu2 offers, what was and was not measured, a server inside each pod or long-lived servers, the decisions that are diffu-batch's); the soak run now in INFERENCE.md section 13 and `deploy/sglang/README.md`'s stale line on several GPUs mended | Gabriel |
 | **The code** | | | |
 | The four `columns heads` fits run once | 6 Dec | moved, checked by import alone | a quiet CPU |
 | `columns_refresh.sh` and `jev_band.sh` pointed at the commands, the three shims removed | 6 Dec | waits for them not to run | the queue |

@@ -693,6 +693,12 @@ pods, pages drawn through `diffu-run` (28 steps, guidance 2.0), each compared wi
 - **Memory:** a further denoiser held 14 to 16 GiB of its GPU. The front's GPU, which here also held the run's
   actors (each loads 6 to 8 GiB), reached 92 GiB of 96 with two actors over 40 pages: in a cluster give the actors
   another GPU than the front's, or expect the front's GPU to be full. The server on two GPUs: 53 and 40 GiB.
+- **A long run, 6 Dec 2026** (`runs/htr/sglang_soak.sh`; the front on one GPU, one further denoiser on a second, two
+  actors, the run file read from and the table written to a MinIO on the same machine): 500 of 500 pages drawn, none
+  failed, 250 by each denoiser, 115 pages an hour. A page took 62.2 s at the median and the same in each hundred
+  (63.0, 62.3, 61.9, 62.1, 62.1 s; the slowest tenth from 64.1 s). Nothing grew: `diffu-run` held 58.7 to 59.3 GiB
+  of host memory, the front 9.9 to 10.7 GiB, the front's GPU 79.8 to 80.3 GiB, the other 33.5 to 38.4 GiB. The
+  read-back of the 500 pages: 13,856 lines, mean CER 5.78 %.
 - Not measured: roles on different machines (Mooncake over a real network), and more than three GPUs.
 
 ### What the plugin changes

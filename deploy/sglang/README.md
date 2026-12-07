@@ -206,9 +206,9 @@ Not verified:
 - Anything on a real cluster: the kubelet restarting a container in place (here a container that ended was removed
   and run again), the probes' timing, the cluster's own DNS (Docker's resolved the same names), a NetworkPolicy,
   the device plugin.
-- **More than one GPU.** Everything ran on one card: two denoisers took turns on it (130 to 150 s a page each).
-  Pages an hour with G GPUs, and the head handing pages to several denoisers that really run at once, are not
-  measured.
+- More than three GPUs. (Two and three were measured after this list was written, each further denoiser on a GPU
+  of its own, as containers on one workstation: 110 and 159 pages an hour against 58 on one, and 500 pages on two
+  GPUs without a failed page. `docs/INFERENCE.md`, section 13, "More than one GPU, measured".)
 - Mooncake between nodes (it ran between containers of one machine, over TCP).
 - The Service's spread of the actors over `server.yaml`'s replicas.
 - Host memory, CPUs and `/dev/shm` sizes (16 GiB was enough for one server and for the front).
