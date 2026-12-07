@@ -28,7 +28,11 @@ its options, each checkpoint's `state/progress.json` the training settings). How
   - A whole sample holding its writing, beside a crop per region: the crops' hand is not read.
   - The same with the writing taken out of the whole sample: the crops' hand is read in three of four crossed drawings;
     the paper follows the crops as much as the paper sample.
-  - Not known yet: why whole pages do not take the hand; whether crops without their paper leave the paper to the
+  - Whole pages with the facing page as their sample is what step 10,257 was trained on already (36,538 of the 48,869
+    whole-page rows of `train_dedup_content_legible.jsonl` name the other page of their opening, at full size): a run of
+    that kind would repeat it. Windows and whole pages were trained alike there; what differs is the writing's size.
+  - A whole page's crops cut from its own other regions are mostly page numbers (`runs/pages_paper`, stopped).
+  - Not known yet: why whole pages do not take the hand (the writing's size at 2 MP is the suspect); whether crops without their paper leave the paper to the
     paper sample; whether regions of one page can take different hands (drawn 7 Dec, three windows only).
 - Earlier recipes (B and the other 1 MP runs, the hand tests on B, the pilot arms that lost, cancelled runs) are one
   line each under "Superseded runs" at the end.
