@@ -58,8 +58,9 @@ done before, with its measurements, is in git history (`git log -p -- TODO.md`).
       `runs/paper_only`) the whole sample with its writing taken out (`--paper-sample`): the hand follows the crops
       in three of four crossed drawings (7 Dec, MOSS_RUNS), but the paper follows the crops as much as the paper
       sample. Left: crops that carry no paper (the ink on a flat ground), so the paper can come from the paper
-      sample alone; whole pages with the crops as they are (`runs/pages_paper`, encoding 7 Dec; its crossed swap on held-out
-      whole pages to write); regions of different hands by this run
+      sample alone; whole pages (`runs/pages_paper` stopped 7 Dec: a page's own other regions are mostly page numbers, so its
+      crops must come from its sample page; `region_crop_pairs` to change, then the run and its crossed swap on
+      held-out whole pages); regions of different hands by this run
       (`hand_eval/mixed_hands`, drawing 7 Dec; a wider test needs held-out windows of two regions or more); then pages whose boxes take
       different hands, which need training pairs built for it (no real page gives them).
 - [ ] **Where the Space's path loses the hand (30 Nov; Leonardo, `hand_eval/space_real`):** the Space's prompt, its
