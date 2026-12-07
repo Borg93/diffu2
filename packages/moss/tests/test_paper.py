@@ -1,12 +1,12 @@
 """A sample's paper alone (diffu_moss.paper): thin dark strokes take the paper round them, the unwritten paper and a
-dark band wider than a stroke stay."""
+dark band wider than a stroke stay; a crop's writing alone: the strokes stay dark on a ground gone white, the band too."""
 
 from __future__ import annotations
 
 import pytest
 import torch
 
-from diffu_moss.paper import ink_mask, paper_only
+from diffu_moss.paper import ink_mask, ink_only, paper_only
 
 PAPER = (0.86, 0.80, 0.66)
 
@@ -43,3 +43,13 @@ def test_ink_mask_marks_the_strokes_and_not_the_grain(written_page: torch.Tensor
 def test_paper_only_refuses_what_is_not_one_rgb_image() -> None:
     with pytest.raises(ValueError, match="one RGB image"):
         paper_only(torch.zeros(3, 16, 16))
+
+
+def test_ink_only_keeps_the_strokes_dark_on_a_white_ground_and_whitens_the_paper_and_the_edge(
+    written_page: torch.Tensor,
+) -> None:
+    ink = (ink_only(written_page) + 1) / 2
+
+    assert ink[:, :, 70:74, 80:210].mean() < 0.3  # the line is written still
+    assert ink[:, :, 140:, 100:].min() == 1  # the unwritten paper is flat white, its colour and grain gone
+    assert ink[:, :, :, :30].mean() > 0.95  # and the dark edge, which is no writing

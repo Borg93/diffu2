@@ -24,7 +24,7 @@ from __future__ import annotations
 
 import json
 import re
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 
 from diffu_moss.layout_prompt import layout_prompt
 
@@ -50,6 +50,42 @@ PLAIN_PAPER_ROW = "Aged paper of a bound archival volume."
 SAMPLE_PAPER_ROW = "The paper of <ref_image_0>."  # the sample form's: no word of its look, its paper the reference's
 PLAIN_INK_LINE = ", cursive script in the reference's hand and ink."
 PLAIN_INK_FRAGMENT = "handwritten line, cut off"
+
+
+CROP_BOUND = (  # a sample prompt's words for the hand, and the words that bind it to the region crops instead
+    (
+        " in the hand, ink and paper of the sample image",
+        " on the paper of the sample image, each block of lines in the hand and ink of the handwriting sample laid"
+        " over it",
+    ),
+    (" in the sample image's hand and ink", " in the hand and ink of the handwriting sample laid over its block"),
+    (" in the sample image's hand", " in the hand of the handwriting sample laid over its block"),
+)
+CROP_ROW = "A handwriting sample for the lines of this box: its hand and ink, not its paper."
+
+
+def crop_bound_prompt(prompt: str, boxes: Sequence[tuple[int, int, int, int]]) -> str:
+    """The compiled Layout ``prompt`` of a drawing with a sample image, bound in words to its region crops lying at
+    ``boxes`` (each ``y0, x0, y1, x1`` px from the canvas's centre, as the prompt's own): the summary and every line
+    that named the sample image's hand name the handwriting sample laid over the line's block (:data:`CROP_BOUND`),
+    the paper stays the sample image's, and each crop is a row of its own at its box (:data:`CROP_ROW`), as an
+    image-editing prompt names a reference's region and where it goes.
+
+    Raises:
+        ValueError: If ``prompt`` names no sample image's hand (a form drawn without one), or ``boxes`` is empty.
+    """
+    if not boxes:
+        raise ValueError("a prompt is bound to its region crops: give their boxes")
+    layout = json.loads(prompt)
+    captions = [layout["summary"], *layout["items"]]
+    before = [row["caption"] for row in captions]
+    for row in captions:
+        for named, bound in CROP_BOUND:
+            row["caption"] = row["caption"].replace(named, bound)
+    if before == [row["caption"] for row in captions]:
+        raise ValueError("the prompt names no sample image's hand to bind to the region crops")
+    layout["items"] += [{"label": "object", "caption": CROP_ROW, "bbox": list(box)} for box in boxes]
+    return json.dumps(layout, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
 
 
 def with_sample(caption: str) -> str:

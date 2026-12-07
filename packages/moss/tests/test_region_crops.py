@@ -1,10 +1,12 @@
 """A cache of region crops (diffu_moss.train.region_crops) on conftest's tiny pairs: each entry a manifest names keeps
 its first cache's target latents and prompt embeddings and gains its crops encoded by the VAE, whole or in shards; a
 training reads the crops at their offsets in place of the sample, records their place in its checkpoints' config, and
-refuses a cache that gives its references otherwise than it is told."""
+refuses a cache that gives its references otherwise than it is told. The crops encoded with their paper taken out
+(``ink_crops``), and each prompt bound in words to its crops and encoded anew (``bind_prompt``)."""
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import pytest
@@ -12,7 +14,8 @@ import torch
 from PIL import Image
 
 from diffu_moss.latents import decode_latents, encode_latents, image_pixels
-from diffu_moss.paper import paper_only
+from diffu_moss.paper import ink_only, paper_only
+from diffu_moss.sample_caption import CROP_ROW, crop_bound_prompt
 from diffu_moss.train.cache import CACHE_DTYPE, ENTRIES, encoder_pipeline, load_sample, read_entries, read_record
 from diffu_moss.train.full import FullSettings
 from diffu_moss.train.loop import TrainSettings, flow_matching_loss, train
@@ -25,6 +28,7 @@ from diffu_moss.train.region_crops import (
     RegionCropCacheSettings,
     RegionCropFile,
     RegionCropRow,
+    crop_box,
     read_region_crops,
     write_region_crop_cache,
 )
@@ -174,6 +178,85 @@ def test_region_crop_cache_with_a_paper_sample_holds_the_kept_sample_with_its_wr
 def test_a_paper_sample_is_refused_without_the_kept_sample() -> None:
     with pytest.raises(ValueError, match="--paper-sample needs --keep-sample"):
         RegionCropCacheSettings(device="cpu", paper_sample=True)
+
+
+def test_region_crop_cache_with_ink_crops_holds_each_crop_with_its_paper_taken_out(
+    tiny_moss: Path, tiny_pair_cache: Path, crop_manifest: Path, crop_cache: Path, tmp_path: Path
+) -> None:
+    vae = encoder_pipeline(tiny_moss, "cpu", ("vae",)).vae
+    out = tmp_path / "cache"
+
+    record = write_region_crop_cache(
+        tiny_pair_cache, crop_manifest, out, RegionCropCacheSettings(device="cpu", ink_crops=True)
+    )
+
+    assert record is not None and record.region_crops is not None and record.region_crops.crops_ink_only
+    as_cut = {entry.file: entry for entry in read_entries(crop_cache)}
+    for entry, row in zip(read_entries(out), read_region_crops(crop_manifest), strict=True):
+        inked, whole = load_sample(out, entry, "cpu"), load_sample(crop_cache, as_cut[entry.file], "cpu")
+        assert torch.equal(inked.prompt_embeds, whole.prompt_embeds) and entry.prompt == as_cut[entry.file].prompt
+        for latents, cut, crop in zip(inked.region_crops, whole.region_crops, row.crops, strict=True):
+            with Image.open(crop_manifest.parent / crop.file) as image:
+                expected = encode_latents(vae, ink_only(image_pixels(image))).to(CACHE_DTYPE)
+            assert torch.equal(latents, expected) and not torch.equal(latents, cut)
+
+
+def test_region_crop_cache_with_bound_prompts_names_the_crops_in_each_prompt_and_encodes_it_anew(
+    tiny_moss: Path, tiny_pair_cache: Path, crop_manifest: Path, crop_cache: Path, tmp_path: Path
+) -> None:
+    encoders = encoder_pipeline(tiny_moss, "cpu", ("text_encoder", "tokenizer"))
+    out = tmp_path / "cache"
+
+    record = write_region_crop_cache(
+        tiny_pair_cache, crop_manifest, out, RegionCropCacheSettings(device="cpu", bind_prompt=True)
+    )
+
+    entries = read_entries(out)
+    assert record is not None and record.region_crops is not None
+    assert record.region_crops.prompts_bound == len(entries) > 0
+    unbound = {entry.file: entry for entry in read_entries(crop_cache)}
+    for entry, row in zip(entries, read_region_crops(crop_manifest), strict=True):
+        first = unbound[entry.file]
+        assert entry.prompt == crop_bound_prompt(first.prompt, [crop_box(crop) for crop in row.crops])
+        bound, as_cached = load_sample(out, entry, "cpu"), load_sample(crop_cache, first, "cpu")
+        expected = encoders(prompt=entry.prompt, output="prompt_embeds").to(CACHE_DTYPE)
+        assert torch.equal(bound.prompt_embeds, expected) and entry.tokens == expected.shape[1] > first.tokens
+        assert all(torch.equal(a, b) for a, b in zip(bound.region_crops, as_cached.region_crops, strict=True))
+
+
+def test_crop_bound_prompt_names_the_handwriting_sample_over_each_line_and_adds_a_row_for_each_crop() -> None:
+    line = {"label": "text", "caption": "Handwritten line, cursive script in the sample image's hand and ink."}
+    paper = {"label": "object", "caption": "The paper of the sample image.", "bbox": [-16, -32, 16, 32]}
+    summary = {"caption": "Create a scan of a new handwritten page in the hand, ink and paper of the sample image."}
+    prompt = json.dumps({"summary": summary, "items": [paper, line | {"text": "Anno", "bbox": [-8, -24, 0, 24]}]})
+
+    bound = json.loads(crop_bound_prompt(prompt, [(-8, -24, 8, 8)]))
+
+    assert bound["summary"]["caption"] == (
+        "Create a scan of a new handwritten page on the paper of the sample image, each block of lines in the hand "
+        "and ink of the handwriting sample laid over it."
+    )
+    assert bound["items"][0] == paper  # the paper is the sample image's still
+    assert bound["items"][1] == {
+        "label": "text",
+        "caption": "Handwritten line, cursive script in the hand and ink of the handwriting sample laid over its block.",
+        "text": "Anno",
+        "bbox": [-8, -24, 0, 24],
+    }
+    assert bound["items"][2] == {"label": "object", "caption": CROP_ROW, "bbox": [-8, -24, 8, 8]}
+
+
+def test_crop_bound_prompt_refuses_a_prompt_that_names_no_sample_image_s_hand() -> None:
+    generic = json.dumps({"summary": {"caption": "A handwritten page."}, "items": []})
+
+    with pytest.raises(ValueError, match="names no sample image's hand"):
+        crop_bound_prompt(generic, [(0, 0, 16, 16)])
+
+
+def test_crop_box_is_the_crop_s_place_on_its_target_in_the_prompt_s_coordinates() -> None:
+    crop = RegionCropFile(file="crops/0_0.png", source="s", target="t", size=(32, 16), offset=(-0.5, 1.0))
+
+    assert crop_box(crop) == (-16, 0, 0, 32)  # 16 px tall, its centre half a row above the canvas's; 32 px wide
 
 
 def test_flow_matching_loss_reads_a_kept_sample_beside_the_region_crops(tiny_moss_dit: Path, kept_cache: Path) -> None:

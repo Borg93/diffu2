@@ -19,7 +19,12 @@ each region for its hand; with ``--paper-sample`` kept with its writing taken ou
 of the sample decoded by the VAE, so the hand can come from the crops alone), and each crop encoded by the VAE of the model directory the first cache was made with (or
 ``--model``'s) as the cache encodes a reference (:func:`diffu_moss.latents.encode_latents` of
 :func:`diffu_moss.latents.image_pixels`), stored as ``region_crop_0``, ``region_crop_1``, ... in the row's order, in
-bfloat16. The entry records its crops in that order (:class:`diffu_moss.train.cache.CachedRegionCrop`: their source and
+bfloat16. With ``--ink-crops`` each crop is encoded with its paper taken out (:func:`diffu_moss.paper.ink_only`: its
+writing on a flat white ground), so the paper can come from the kept sample alone. With ``--bind-prompt`` each entry's
+prompt names its crops in words (:func:`diffu_moss.sample_caption.crop_bound_prompt`: every line in the hand of the
+handwriting sample laid over its block, and a row for each crop at its box) and is encoded anew by the model's text
+encoder in place of the first cache's embeddings; a prompt the binding would make longer than the text encoder takes
+is kept as the first cache holds it, and counted. The entry records its crops in that order (:class:`diffu_moss.train.cache.CachedRegionCrop`: their source and
 target regions, sizes and offsets), and the cache's record what it was made from
 (:class:`diffu_moss.train.records.RegionCropOrigin`, with the place its crops lie in, which a training on it is given
 as ``--region-crops`` and records in its checkpoints' ``config.json``). Each file is written whole before it is named,
@@ -44,11 +49,14 @@ from safetensors import safe_open
 from safetensors.torch import load_file, save_file
 from torch import Tensor
 
-from diffu_moss.latents import decode_latents, encode_latents, image_pixels
-from diffu_moss.paper import paper_only
+from diffu_moss.latents import PIXELS_PER_LATENT, decode_latents, encode_latents, image_pixels
+from diffu_moss.modular_pipelines.moss.encoders import MAX_PROMPT_TOKENS, prompt_tokens
+from diffu_moss.paper import ink_only, paper_only
+from diffu_moss.sample_caption import crop_bound_prompt
 from diffu_moss.train.cache import (
     CACHE_DTYPE,
     ENTRIES,
+    TEXT_ENCODERS,
     CachedRegionCrop,
     CacheEntry,
     encoder_pipeline,
@@ -125,8 +133,10 @@ def read_region_crops(manifest: Path) -> list[RegionCropRow]:
 
 class RegionCropCacheSettings(BaseModel):
     """Where a cache of region crops is encoded, which share of its rows this run encodes (``shard`` of ``shards``:
-    the places ``shard``, ``shard + shards``, ...; one shard is every row) and whether each entry keeps its whole
-    sample beside its crops (``keep_sample``), with its writing taken out (``paper_sample``)."""
+    the places ``shard``, ``shard + shards``, ...; one shard is every row), whether each entry keeps its whole
+    sample beside its crops (``keep_sample``), with its writing taken out (``paper_sample``), whether each crop is
+    encoded with its paper taken out (``ink_crops``) and whether each prompt is bound in words to its crops and
+    encoded anew (``bind_prompt``)."""
 
     model_config = ConfigDict(frozen=True)
 
@@ -135,6 +145,8 @@ class RegionCropCacheSettings(BaseModel):
     shards: int = Field(default=1, ge=1)
     keep_sample: bool = False
     paper_sample: bool = False
+    ink_crops: bool = False
+    bind_prompt: bool = False
 
     @model_validator(mode="after")
     def _shard_and_sample_agree(self) -> Self:
@@ -145,8 +157,9 @@ class RegionCropCacheSettings(BaseModel):
         return self
 
 
-def crop_latents(pipe: ModularPipeline, path: Path, size: tuple[int, int]) -> Tensor:
-    """The crop image at ``path`` as the DiT's latents, encoded as the cache encodes a reference.
+def crop_latents(pipe: ModularPipeline, path: Path, size: tuple[int, int], *, ink: bool = False) -> Tensor:
+    """The crop image at ``path`` as the DiT's latents, encoded as the cache encodes a reference; with ``ink`` its
+    paper taken out first (:func:`diffu_moss.paper.ink_only`).
 
     Raises:
         ValueError: If the image is not of ``size``, the size its row gives.
@@ -154,7 +167,23 @@ def crop_latents(pipe: ModularPipeline, path: Path, size: tuple[int, int]) -> Te
     with Image.open(path) as image:
         if image.size != size:
             raise ValueError(f"{path} is {image.size} px, its row gives {size}")
-        return encode_latents(pipe.vae, image_pixels(image))
+        pixels = image_pixels(image)
+    return encode_latents(pipe.vae, ink_only(pixels.to(pipe.vae.device)) if ink else pixels)
+
+
+def crop_box(crop: RegionCropFile) -> tuple[int, int, int, int]:
+    """Where a crop lies on its target, as a Layout prompt gives a box: ``y0, x0, y1, x1`` px from the canvas's
+    centre."""
+    width, height = crop.size
+    down, across = (round(cells * PIXELS_PER_LATENT) for cells in crop.offset)
+    return (down - height // 2, across - width // 2, down + height // 2, across + width // 2)
+
+
+def bound_prompt(pipe: ModularPipeline, entry: CacheEntry, row: RegionCropRow) -> str | None:
+    """``entry``'s prompt bound in words to ``row``'s crops (:func:`diffu_moss.sample_caption.crop_bound_prompt`);
+    None when the text encoder takes no prompt that long (:data:`MAX_PROMPT_TOKENS`)."""
+    bound = crop_bound_prompt(entry.prompt, [crop_box(crop) for crop in row.crops])
+    return bound if prompt_tokens(pipe.tokenizer, bound) <= MAX_PROMPT_TOKENS else None
 
 
 def region_crop_entry(
@@ -163,26 +192,36 @@ def region_crop_entry(
     entry: CacheEntry,
     row: RegionCropRow,
     crops: Path,
-    *,
-    keep_sample: bool = False,
-    paper_sample: bool = False,
+    settings: RegionCropCacheSettings,
 ) -> tuple[CacheEntry, dict[str, Tensor]]:
     """``entry`` of ``cache`` given ``row``'s crops (their images under ``crops``, the manifest's directory) in place
-    of its sample, or beside it with ``keep_sample`` (its writing taken out with ``paper_sample``): its entry and its tensors (in
-    :data:`diffu_moss.train.cache.CACHE_DTYPE`, on the CPU), its target's latents, prompt embeddings and kept sample
-    those of ``cache`` as they are."""
+    of its sample, or beside it, by ``settings`` (its sample kept, the sample's writing or the crops' paper taken
+    out, its prompt bound to the crops): its entry and its tensors (in
+    :data:`diffu_moss.train.cache.CACHE_DTYPE`, on the CPU), its target's latents, and its prompt embeddings and kept
+    sample where ``settings`` change neither, those of ``cache`` as they are. A bound prompt is encoded only where
+    ``cache`` holds its prompts' embeddings; its entry gives the prompt and its tokens either way.
+
+    Raises:
+        ValueError: If ``settings`` bind a prompt that names no sample image's hand.
+    """
     written = load_file(str(cache / entry.file))
-    kept = ("target", "prompt_embeds", "reference") if keep_sample else ("target", "prompt_embeds")
+    kept = ("target", "prompt_embeds", "reference") if settings.keep_sample else ("target", "prompt_embeds")
     tensors = {name: written[name] for name in kept if name in written}
-    if paper_sample and "reference" in tensors:
+    if settings.paper_sample and "reference" in tensors:
         sample = tensors["reference"].to(pipe.vae.device)
         tensors["reference"] = encode_latents(pipe.vae, paper_only(decode_latents(pipe.vae, sample)))
     for index, crop in enumerate(row.crops):
-        tensors[region_crop_tensor(index)] = crop_latents(pipe, crops / crop.file, crop.size)
-    sample_size = entry.reference_size if "reference" in tensors else None
-    lined = entry.model_copy(
-        update={"reference_size": sample_size, "region_crops": [crop.cached() for crop in row.crops]}
-    )
+        tensors[region_crop_tensor(index)] = crop_latents(pipe, crops / crop.file, crop.size, ink=settings.ink_crops)
+    update: dict[str, object] = {
+        "reference_size": entry.reference_size if "reference" in tensors else None,
+        "region_crops": [crop.cached() for crop in row.crops],
+    }
+    bound = bound_prompt(pipe, entry, row) if settings.bind_prompt else None
+    if bound is not None:
+        update |= {"prompt": bound, "tokens": prompt_tokens(pipe.tokenizer, bound)}
+        if "prompt_embeds" in tensors:
+            tensors["prompt_embeds"] = pipe(prompt=bound, output="prompt_embeds")
+    lined = entry.model_copy(update=update)
     return lined, {name: tensor.to("cpu", CACHE_DTYPE).contiguous() for name, tensor in tensors.items()}
 
 
@@ -212,7 +251,10 @@ def write_region_crop_cache(
     unknown = [row.entry for row in rows if row.entry not in entries]
     if unknown:
         raise ValueError(f"{crops} names {len(unknown)} entries {cache} does not hold (the first: {unknown[0]})")
-    pipe = encoder_pipeline(Path(source.model) if model is None else model, settings.device, VAE)
+    if settings.bind_prompt and build.place != "over":
+        raise ValueError(f"a prompt is bound to crops lying over their regions; {crops} places them {build.place}")
+    names = (*TEXT_ENCODERS, *VAE) if settings.bind_prompt else VAE
+    pipe = encoder_pipeline(Path(source.model) if model is None else model, settings.device, names)
     out.mkdir(parents=True, exist_ok=True)
     lined: list[CacheEntry] = []
     for index, row in enumerate(rows):
@@ -222,15 +264,7 @@ def write_region_crop_cache(
             with safe_open(str(out / row.entry), framework="pt") as done:
                 lined.append(CacheEntry.model_validate_json(done.metadata()["entry"]))
             continue
-        entry, tensors = region_crop_entry(
-            pipe,
-            cache,
-            entries[row.entry],
-            row,
-            crops.parent,
-            keep_sample=settings.keep_sample,
-            paper_sample=settings.paper_sample,
-        )
+        entry, tensors = region_crop_entry(pipe, cache, entries[row.entry], row, crops.parent, settings)
         partial = out / f"{row.entry}.partial"
         save_file(tensors, str(partial), metadata={"entry": entry.model_dump_json()})
         partial.rename(out / row.entry)
@@ -249,6 +283,10 @@ def write_region_crop_cache(
         skipped=build.skipped,
         sample_kept=settings.keep_sample,
         sample_paper_only=settings.paper_sample,
+        crops_ink_only=settings.ink_crops,
+        prompts_bound=sum(entry.prompt != entries[entry.file].prompt for entry in lined)
+        if settings.bind_prompt
+        else None,
     )
     record = source.model_copy(
         update={"entries": {form: forms[form] for form in source.entries}, "region_crops": origin}
@@ -296,11 +334,31 @@ def main(
             "alone give the hand"
         ),
     ] = False,
+    ink_crops: Annotated[
+        bool,
+        typer.Option(
+            help="encode each crop with its paper taken out (its writing on a flat white ground), so the paper comes "
+            "from the kept sample alone"
+        ),
+    ] = False,
+    bind_prompt: Annotated[
+        bool,
+        typer.Option(
+            help="bind each prompt in words to its crops (every line in the hand of the handwriting sample laid over "
+            "its block, a row for each crop at its box) and encode it anew by the model's text encoder"
+        ),
+    ] = False,
 ) -> None:
     """Cache region crops in place of whole samples: each entry's crops encoded, its latents and prompt as cached."""
     try:
         settings = RegionCropCacheSettings(
-            device=device, shard=shard, shards=shards, keep_sample=keep_sample, paper_sample=paper_sample
+            device=device,
+            shard=shard,
+            shards=shards,
+            keep_sample=keep_sample,
+            paper_sample=paper_sample,
+            ink_crops=ink_crops,
+            bind_prompt=bind_prompt,
         )
         record = write_region_crop_cache(cache, crops, out, settings, model=model)
     except ValueError as error:  # the arguments' fault: a finished cache, a manifest of another cache, ...
