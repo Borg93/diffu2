@@ -37,6 +37,7 @@ ANSWER = [
     "long_words_share", "distinct_words_share", "repeated_runs_share", "compression",
 ]  # fmt: skip
 IMAGE = ["width", "height", "aspect", "brightness", "contrast", "saturation", "dark_share", "edge_strength"]
+WRITING = ["written", "boxed", "written_in_boxes", "boxes_filled", "written_outside"]  # reader_quality_writing.py
 THREADS = int(os.environ.get("OMP_NUM_THREADS", 16))
 
 
@@ -99,7 +100,10 @@ def main() -> None:
     rows = []
     for key in wanted:
         label, fit = models[key]
-        for columns_name, columns in (("answer", ANSWER), ("image", IMAGE), ("answer + image", ANSWER + IMAGE)):
+        sets = [("answer", ANSWER), ("image", IMAGE), ("answer + image", ANSWER + IMAGE)]
+        if set(WRITING) <= set(pages.columns):
+            sets = [("answer", ANSWER), ("writing", WRITING), ("answer + writing", ANSWER + WRITING)]
+        for columns_name, columns in sets:
             start = time.time()
             bad, cer = np.zeros(len(pages)), np.zeros(len(pages))
             for train, held in folds:
