@@ -6,6 +6,8 @@ it the day a thing is learnt. The code is `packages/curate` (`diffu-curate`); th
 
 ## Start here: state and task list (the newest note first)
 
+**7 Dec 12:20: tables leave the GT fine-tune too (Gabriel), until told otherwise.** The 3,936 GT scans the table head calls tables stay out of the fine-tune, as tables stay out of the pretraining. Asked the same hour: which labels for pretraining (E76: old labels and the reader's own are equal after fine-tuning within what 200 test pages show), and the pages where the reader finds writing the old pipeline missed (to measure on a sample: the reader's boxes against the writing layer on pages with `page_covered` under 0.9).
+
 **7 Dec 09:30: the goal restated (Gabriel), and its missing half started (E89).** The goal: many features from several models, a tabular foundation model on them (Kumo), used (1) to curate the old pipeline's labels for semi-supervised training and (2) to know offline whether Nemotron did a good job. (1) is built (`quality_bad`, E68, E80, E88). (2) was a "proposed" line since 6 Dec and is E89 now: first table and baseline made. The pretraining run waits behind it.
 
 **7 Dec 08:25: the recipe measured on the scans with truth (E88).** 3,206 of the 3,651 calibration scans pass it; their old labels: 7.7 % of scans bad, 4.4 % CER on matched lines; with `quality_bad < 0.2` 1.9 % bad and 3.9 %. The pools are harder than these scans (57 % of the recipe's pool pages score under 0.2, 90 % here), so the defensible set is the 2,155,808 pages under 0.2; pool volumes without truth stay unmeasured.
@@ -59,7 +61,7 @@ it the day a thing is learnt. The code is `packages/curate` (`diffu-curate`); th
 | Openings without a fold line: the trained placer (backlog 1, E26) | 17 Nov | about one opening in ten | not started |
 | One single-page Lance table of pointers (backlog 1) | 14 Nov | `train_pages.lance` is step 1 (E67); cutting at export and S3 left | Gabriel: which store and bucket |
 | **Tables** | | | |
-| Tables: **not trained on; only table or not is needed (Gabriel 7 Dec)**: `is_table` and `table_p` on every scan, looked at 7 Dec, the recipe takes `table_p < 0.1`. Open: tables in the GT fine-tune or not | 7 Dec | Gabriel's word on the GT | |
+| Tables: **not trained on; only table or not is needed (Gabriel 7 Dec)**: `is_table` and `table_p` on every scan, looked at 7 Dec, the recipe takes `table_p < 0.1`. **Decided 7 Dec 12:20 (Gabriel: "drop tables gold and pretrain when training for now"): the GT fine-tune leaves out the scans the head calls tables (3,936 of 30,632) as the pretraining recipe does.** Left: the fine-tune set built with that filter, in the chain script | 7 Dec | decided; filter to apply when the real run's sets are built | CPU |
 | Tables to structured HTML, a table model of its own (E49, E56): **later** (Gabriel 6 Dec) | 18 Nov | decided, not started; first looks at NVIDIA's table models done (E45, E46: "uses not yet tried") | a plan and GPU time |
 | Double and triple pass (E53), the repository's postprocessing (E54) | 18 Nov | queued behind E49 | E49 |
 | **The reader** | | | |
