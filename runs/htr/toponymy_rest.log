@@ -1,0 +1,31 @@
+122,621 scans in 6,484 volumes
+{'space': 'qwen8b', 'layer': 2, 'clusters': 36, 'measure': 'held-out volumes', 'on': 'vectors', 'asked': 15173, 'agree': 0.9203, 'sure_share': 0.7038, 'agree_when_sure': 0.9851, 'nearest_similarity_median': 0.8781}
+{'space': 'qwen8b', 'layer': 2, 'clusters': 36, 'measure': 'held-out scans', 'on': 'vectors', 'asked': 14860, 'agree': 0.9434, 'sure_share': 0.7439, 'agree_when_sure': 0.9948, 'nearest_similarity_median': 0.8823}
+{'space': 'qwen8b', 'layer': 2, 'clusters': 36, 'measure': 'the unclustered scans', 'on': 'vectors', 'asked': 47993, 'sure_share': 0.2927, 'split_share': 0.3064, 'nearest_similarity_median': 0.8676, 'map_distance_to_voted_median': 0.792}
+{'space': 'qwen8b', 'measure': 'evoc min10', 'layer': 0, 'clusters': 975, 'unclustered': 0.7897, 'largest': 0.0051, 'ami_toponymy': 0.6673, 'ami_pool': 0.2245, 'seconds': 18}
+{'space': 'qwen8b', 'measure': 'evoc min10', 'layer': 1, 'clusters': 285, 'unclustered': 0.6638, 'largest': 0.0134, 'ami_toponymy': 0.8581, 'ami_pool': 0.2495, 'seconds': 18}
+{'space': 'qwen8b', 'measure': 'evoc min10', 'layer': 2, 'clusters': 118, 'unclustered': 0.546, 'largest': 0.0317, 'ami_toponymy': 0.9218, 'ami_pool': 0.2671, 'seconds': 18}
+{'space': 'qwen8b', 'measure': 'evoc min10', 'layer': 3, 'clusters': 53, 'unclustered': 0.4943, 'largest': 0.0373, 'ami_toponymy': 0.9552, 'ami_pool': 0.2683, 'seconds': 18}
+{'space': 'qwen8b', 'measure': 'evoc min10', 'layer': 4, 'clusters': 19, 'unclustered': 0.4551, 'largest': 0.0684, 'ami_toponymy': 0.9058, 'ami_pool': 0.3216, 'seconds': 18}
+{'space': 'qwen8b', 'measure': 'evoc min10', 'layer': 5, 'clusters': 2, 'unclustered': 0.2329, 'largest': 0.5311, 'ami_toponymy': 0.3036, 'ami_pool': 0.1065, 'seconds': 18}
+{'space': 'qwen8b', 'measure': 'evoc min50', 'layer': 0, 'clusters': 191, 'unclustered': 0.6379, 'largest': 0.0136, 'ami_toponymy': 0.8829, 'ami_pool': 0.2603, 'seconds': 10}
+{'space': 'qwen8b', 'measure': 'evoc min50', 'layer': 1, 'clusters': 118, 'unclustered': 0.546, 'largest': 0.0317, 'ami_toponymy': 0.9218, 'ami_pool': 0.2671, 'seconds': 10}
+{'space': 'qwen8b', 'measure': 'evoc min50', 'layer': 2, 'clusters': 53, 'unclustered': 0.4943, 'largest': 0.0373, 'ami_toponymy': 0.9552, 'ami_pool': 0.2683, 'seconds': 10}
+{'space': 'qwen8b', 'measure': 'evoc min50', 'layer': 3, 'clusters': 19, 'unclustered': 0.4551, 'largest': 0.0684, 'ami_toponymy': 0.9058, 'ami_pool': 0.3216, 'seconds': 10}
+{'space': 'qwen8b', 'measure': 'evoc min50', 'layer': 4, 'clusters': 2, 'unclustered': 0.2329, 'largest': 0.5311, 'ami_toponymy': 0.3036, 'ami_pool': 0.1065, 'seconds': 10}
+{'space': 'both', 'layer': 2, 'clusters': 70, 'measure': 'held-out volumes', 'on': 'vectors', 'asked': 18263, 'agree': 0.9205, 'sure_share': 0.7941, 'agree_when_sure': 0.9741, 'nearest_similarity_median': 0.9841}
+{'space': 'both', 'layer': 2, 'clusters': 70, 'measure': 'held-out scans', 'on': 'vectors', 'asked': 17958, 'agree': 0.9732, 'sure_share': 0.8526, 'agree_when_sure': 0.9986, 'nearest_similarity_median': 0.9872}
+{'space': 'both', 'layer': 2, 'clusters': 70, 'measure': 'the unclustered scans', 'on': 'vectors', 'asked': 33091, 'sure_share': 0.434, 'split_share': 0.1923, 'nearest_similarity_median': 0.98, 'map_distance_to_voted_median': 0.852}
+{'space': 'both', 'measure': 'evoc min10', 'layer': 0, 'clusters': 1823, 'unclustered': 0.6192, 'largest': 0.0019, 'ami_toponymy': 0.667, 'ami_pool': 0.2367, 'seconds': 8}
+{'space': 'both', 'measure': 'evoc min10', 'layer': 1, 'clusters': 532, 'unclustered': 0.5598, 'largest': 0.0085, 'ami_toponymy': 0.8001, 'ami_pool': 0.278, 'seconds': 8}
+{'space': 'both', 'measure': 'evoc min10', 'layer': 2, 'clusters': 229, 'unclustered': 0.4779, 'largest': 0.0209, 'ami_toponymy': 0.8738, 'ami_pool': 0.3054, 'seconds': 9}
+{'space': 'both', 'measure': 'evoc min10', 'layer': 3, 'clusters': 95, 'unclustered': 0.4019, 'largest': 0.0308, 'ami_toponymy': 0.9244, 'ami_pool': 0.3278, 'seconds': 9}
+{'space': 'both', 'measure': 'evoc min10', 'layer': 4, 'clusters': 19, 'unclustered': 0.3445, 'largest': 0.0761, 'ami_toponymy': 0.8162, 'ami_pool': 0.3724, 'seconds': 9}
+{'space': 'both', 'measure': 'evoc min10', 'layer': 5, 'clusters': 9, 'unclustered': 0.2685, 'largest': 0.1079, 'ami_toponymy': 0.7053, 'ami_pool': 0.3328, 'seconds': 9}
+{'space': 'both', 'measure': 'evoc min50', 'layer': 0, 'clusters': 415, 'unclustered': 0.5586, 'largest': 0.0104, 'ami_toponymy': 0.8223, 'ami_pool': 0.2873, 'seconds': 8}
+{'space': 'both', 'measure': 'evoc min50', 'layer': 1, 'clusters': 229, 'unclustered': 0.4779, 'largest': 0.0209, 'ami_toponymy': 0.8738, 'ami_pool': 0.3054, 'seconds': 9}
+{'space': 'both', 'measure': 'evoc min50', 'layer': 2, 'clusters': 95, 'unclustered': 0.4019, 'largest': 0.0308, 'ami_toponymy': 0.9244, 'ami_pool': 0.3278, 'seconds': 9}
+{'space': 'both', 'measure': 'evoc min50', 'layer': 3, 'clusters': 19, 'unclustered': 0.3445, 'largest': 0.0761, 'ami_toponymy': 0.8162, 'ami_pool': 0.3724, 'seconds': 9}
+{'space': 'both', 'measure': 'evoc min50', 'layer': 4, 'clusters': 9, 'unclustered': 0.2685, 'largest': 0.1079, 'ami_toponymy': 0.7053, 'ami_pool': 0.3328, 'seconds': 9}
+written /mnt/scratch/gabriel/htr/toponymy_1206/all/evoc_labels.parquet
+[2026-12-07 07:41:10] ended with 0
