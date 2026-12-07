@@ -61,7 +61,7 @@ done before, with its measurements, is in git history (`git log -p -- TODO.md`).
       sample alone; whole pages (`runs/pages_sample`, training from 7 Dec with the crops cut from the sample page,
       its crossed swap on held-out whole pages against the windows-only weights; two arms of it queued 7 Dec:
       `runs/pages_ink`, the crops' paper taken out, and `runs/pages_bind`, the prompt naming the crops in words);
-      regions of different hands by this run
+      regions of different hands on whole pages by each of these runs (queued 7 Dec: `two_pages_crops_*`), earlier by this run
       (`hand_eval/mixed_hands`, drawing 7 Dec; a wider test needs held-out windows of two regions or more); then pages whose boxes take
       different hands, which need training pairs built for it (no real page gives them).
 - [ ] **Where the Space's path loses the hand (30 Nov; Leonardo, `hand_eval/space_real`):** the Space's prompt, its
