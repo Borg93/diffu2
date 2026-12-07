@@ -54,9 +54,11 @@ done before, with its measurements, is in git history (`git log -p -- TODO.md`).
       scribe's sample and another's. Region crops (`region_long`) the same, no better.
 - [ ] **Paper sample + a crop per box (owner, 30 Nov; Leonardo):** the whole sample for the paper and look, a crop
       over each text box for its hand (`--keep-sample`, `runs/paper_crops`, 2,000 steps from 10,257). Result (3 Dec,
-      MOSS_RUNS): paper and hand both follow the whole sample, the crops' hand is not read. Running (3 Dec,
-      `runs/paper_only`): the whole sample with its writing taken out (`--paper-sample`), so the hand can come from
-      the crops alone. Left: its crossed swap test when the chain ends; then pages whose boxes take
+      MOSS_RUNS): paper and hand both follow the whole sample, the crops' hand is not read. Then (3 Dec,
+      `runs/paper_only`) the whole sample with its writing taken out (`--paper-sample`): the hand follows the crops
+      in three of four crossed drawings (7 Dec, MOSS_RUNS), but the paper follows the crops as much as the paper
+      sample. Left: crops that carry no paper (the ink on a flat ground), so the paper can come from the paper
+      sample alone; the same on whole pages (`crops_pages`, 3,862 pages); then pages whose boxes take
       different hands, which need training pairs built for it (no real page gives them).
 - [ ] **Where the Space's path loses the hand (30 Nov; Leonardo, `hand_eval/space_real`):** the Space's prompt, its
       sample cut, both, and a template, one at a time on the held-out windows. Result (3 Dec): the prompt and the
