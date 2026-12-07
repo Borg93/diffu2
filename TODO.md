@@ -58,9 +58,8 @@ done before, with its measurements, is in git history (`git log -p -- TODO.md`).
       `runs/paper_only`) the whole sample with its writing taken out (`--paper-sample`): the hand follows the crops
       in three of four crossed drawings (7 Dec, MOSS_RUNS), but the paper follows the crops as much as the paper
       sample. Left: crops that carry no paper (the ink on a flat ground), so the paper can come from the paper
-      sample alone; whole pages (`runs/pages_paper` stopped 7 Dec: a page's own other regions are mostly page numbers, so its
-      crops must come from its sample page; `region_crop_pairs` to change, then the run and its crossed swap on
-      held-out whole pages); regions of different hands by this run
+      sample alone; whole pages (`runs/pages_sample`, training from 7 Dec with the crops cut from the sample page,
+      its crossed swap on held-out whole pages against the windows-only weights); regions of different hands by this run
       (`hand_eval/mixed_hands`, drawing 7 Dec; a wider test needs held-out windows of two regions or more); then pages whose boxes take
       different hands, which need training pairs built for it (no real page gives them).
 - [ ] **Where the Space's path loses the hand (30 Nov; Leonardo, `hand_eval/space_real`):** the Space's prompt, its
@@ -68,8 +67,9 @@ done before, with its measurements, is in git history (`git log -p -- TODO.md`).
       sample cut keep the hand on real pages; the template loses it, by its layout (round 2: the template's words in
       a real window follow the hand; the sample's size and the slots' height change nothing). It is whole pages (3 Dec, MOSS_RUNS): real
       held-out whole pages take another scribe's paper and not the hand (gap +0.014 against a window's +0.198).
-      Left: make whole pages follow the sample's hand (a whole-page run with the facing page as the sample; the
-      region crops on whole pages; or pages drawn as windows), since the 1M-page run draws whole pages.
+      The writing's size is not it either (7 Dec: whole pages of window-sized writing miss the hand too), and the
+      facing page as the sample is what step 10,257 had. Left: the region crops on whole pages (`runs/pages_sample`,
+      training), or pages drawn as windows, since the 1M-page run draws whole pages.
 - [ ] A faint sample's ink is beyond the model's range: from the 1687 sample (ink L 48.7) the model itself draws L 17-21
       at every guidance that writes, and at guidance 1 no line is readable. No student of this model can follow it:
       the model itself has to learn it.
