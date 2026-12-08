@@ -74,7 +74,7 @@
 </script>
 
 <section class="ra" data-testid="riksarkivet">
-	<h2>{t('ra.title')}</h2>
+	<h2 class="label">{t('ra.title')}</h2>
 	<form
 		onsubmit={(e) => {
 			e.preventDefault();
@@ -125,13 +125,6 @@
 		flex-direction: column;
 		gap: var(--s2);
 	}
-	h2 {
-		margin: 0;
-		color: var(--muted);
-		font: 600 12px/1.4 var(--type);
-		letter-spacing: 0.12em;
-		text-transform: uppercase;
-	}
 	form {
 		display: flex;
 		gap: var(--s2);
@@ -139,20 +132,30 @@
 	input {
 		flex: 1;
 		min-width: 0;
-		padding: 8px 12px;
-		border: 1px solid var(--line);
+		height: 38px;
+		padding: 0 12px;
+		border: 1px solid var(--line-strong);
 		border-radius: var(--radius-sm);
-		background: rgb(20 12 6 / 0.55);
+		background: var(--surface);
 		color: var(--ink);
-		font: 15px/1.4 var(--type);
+		font: 14px/1.4 var(--font);
+		transition: border-color 0.15s;
+	}
+	input:focus {
+		border-color: var(--accent);
+		outline: none;
+		box-shadow: 0 0 0 3px var(--accent-soft);
 	}
 	input::placeholder {
 		color: var(--faint);
 	}
+	form .btn {
+		height: 38px;
+	}
 	.status {
 		margin: 0;
 		color: var(--muted);
-		font-size: 14px;
+		font-size: 13px;
 	}
 	.status.error {
 		color: var(--danger);
@@ -163,12 +166,12 @@
 		gap: var(--s2);
 		padding: var(--s3);
 		border: 1px solid var(--line);
-		border-radius: var(--radius-sm);
-		background: rgb(20 12 6 / 0.45);
+		border-radius: var(--radius);
+		background: var(--surface);
 	}
 	.head {
 		display: flex;
-		align-items: baseline;
+		align-items: center;
 		gap: var(--s2);
 		min-width: 0;
 	}
@@ -178,7 +181,8 @@
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
-		font: 15px/1.4 var(--reading);
+		font-size: 14px;
+		font-weight: 500;
 	}
 	.head small {
 		color: var(--muted);
@@ -201,7 +205,8 @@
 		border-radius: 4px;
 		background: none;
 		color: var(--muted);
-		font: 12px/1.2 var(--type);
+		font: 12px/1.2 var(--font);
+		font-variant-numeric: tabular-nums;
 		cursor: pointer;
 	}
 	.grid button:hover,
@@ -213,7 +218,7 @@
 		width: 100%;
 		aspect-ratio: 3 / 4;
 		object-fit: contain;
-		background: rgb(0 0 0 / 0.3);
+		background: var(--surface-2);
 	}
 	.more {
 		align-self: center;

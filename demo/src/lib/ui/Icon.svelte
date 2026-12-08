@@ -10,7 +10,8 @@
 		| 'refresh'
 		| 'stop'
 		| 'alert'
-		| 'image';
+		| 'image'
+		| 'chevron';
 	let { name, size = 18 }: { name: Name; size?: number } = $props();
 </script>
 
@@ -39,6 +40,8 @@
 		<rect width="12" height="12" x="6" y="6" rx="1.5" fill="currentColor" />
 	{:else if name === 'alert'}
 		<circle cx="12" cy="12" r="10" /><path d="M12 8v4" /><path d="M12 16h.01" />
+	{:else if name === 'chevron'}
+		<path d="m6 9 6 6 6-6" />
 	{:else if name === 'image'}
 		<rect width="18" height="18" x="3" y="3" rx="2" /><circle cx="9" cy="9" r="2" /><path
 			d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21"

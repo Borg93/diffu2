@@ -228,7 +228,7 @@
 		inset: 0;
 		z-index: 30;
 		border: 0;
-		background: rgb(0 0 0 / 0.45);
+		background: rgb(31 26 23 / 0.25);
 		cursor: default;
 	}
 	.drawer {
@@ -240,7 +240,7 @@
 		width: min(460px, 100vw);
 		overflow: auto;
 		padding: var(--s4) var(--s5) var(--s6);
-		background: var(--panel);
+		background: var(--surface);
 		border-left: 1px solid var(--line);
 		box-shadow: var(--shadow);
 		animation: in 0.2s ease-out;
@@ -252,7 +252,8 @@
 	}
 	h2 {
 		margin: 0;
-		font-size: 18px;
+		font-size: 17px;
+		font-weight: 600;
 	}
 	section {
 		display: flex;
@@ -266,11 +267,11 @@
 		justify-content: space-between;
 		align-items: center;
 		margin: 0;
-		font-size: 13px;
+		font-size: 11px;
 		font-weight: 600;
 		color: var(--muted);
 		text-transform: uppercase;
-		letter-spacing: 0.05em;
+		letter-spacing: 0.08em;
 	}
 	label {
 		display: flex;
@@ -290,7 +291,7 @@
 		padding: 8px 10px;
 		border: 1px solid var(--line);
 		border-radius: var(--radius-sm);
-		background: var(--panel-2);
+		background: var(--surface);
 		color: var(--ink);
 	}
 	.note {
@@ -324,7 +325,7 @@
 		font-size: 12px;
 	}
 	dd.cpu {
-		color: var(--warn);
+		color: var(--warn-ink);
 	}
 	details summary {
 		cursor: pointer;
@@ -337,7 +338,7 @@
 		max-height: 320px;
 		overflow: auto;
 		border-radius: var(--radius-sm);
-		background: var(--bg);
+		background: var(--surface-2);
 		font: 12px/1.5 var(--mono);
 		white-space: pre-wrap;
 		overflow-wrap: anywhere;

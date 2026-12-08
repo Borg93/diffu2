@@ -34,8 +34,9 @@ const strings = {
 	},
 	'phase.vision': { en: 'The archivist studies the page… {t} s', sv: 'Arkivarien studerar sidan… {t} s' },
 	'phase.visionUsual': { en: ' · usually about {t} s here', sv: ' · brukar ta ungefär {t} s här' },
-	'phase.decode': { en: 'Transcribing… {n} words', sv: 'Transkriberar… {n} ord' },
-	'phase.decodeOne': { en: 'Transcribing… 1 word', sv: 'Transkriberar… 1 ord' },
+	'phase.decode': { en: 'Reading · {n} words · {t} s', sv: 'Läser · {n} ord · {t} s' },
+	'phase.decodeOne': { en: 'Reading · 1 word · {t} s', sv: 'Läser · 1 ord · {t} s' },
+	'phase.words': { en: ' · {n} words', sv: ' · {n} ord' },
 	'phase.stalled': { en: '· no news for {t} s', sv: '· inget nytt på {t} s' },
 	'phase.stalledLong': {
 		en: ' (this step reports nothing until it ends)',
@@ -55,6 +56,14 @@ const strings = {
 		sv: 'Ingen grafikkortsacceleration i den här webbläsaren',
 	},
 	'banner.minutes': { en: ' — reading will take minutes.', sv: ' — läsningen tar minuter.' },
+	'banner.short': {
+		en: 'Running on the CPU: reading takes minutes.',
+		sv: 'Körs på processorn: läsningen tar minuter.',
+	},
+	'banner.shortSoftware': {
+		en: 'Software GPU only: reading takes minutes.',
+		sv: 'Bara mjukvaru-grafikkort: läsningen tar minuter.',
+	},
 	'banner.why': { en: 'Why?', sv: 'Varför?' },
 	'banner.dismiss': { en: 'Dismiss', sv: 'Stäng' },
 
@@ -81,11 +90,10 @@ const strings = {
 	},
 	'page.alt': { en: 'The page being read', sv: 'Sidan som läses' },
 
-	'done.copy': { en: 'Copy text', sv: 'Kopiera text' },
+	'done.copy': { en: 'Copy', sv: 'Kopiera' },
 	'done.copied': { en: 'Copied', sv: 'Kopierad' },
 	'done.json': { en: 'JSON with boxes', sv: 'JSON med rutor' },
 	'done.another': { en: 'Read another page', sv: 'Läs en annan sida' },
-	'done.stamp': { en: 'Transcribed · {t} s', sv: 'Transkriberad · {t} s' },
 
 	'drop.label': { en: 'Choose a page image', sv: 'Välj en sidbild' },
 	'drop.title': {
@@ -109,7 +117,7 @@ const strings = {
 	'text.show': { en: 'Show block {n} on the page', sv: 'Visa block {n} på sidan' },
 	'text.deciphering': { en: 'deciphering', sv: 'tydes' },
 
-	'toast.slip': { en: 'Call slip · reading model', sv: 'Beställningssedel · läsmodell' },
+	'toast.slip': { en: 'Reading model', sv: 'Läsmodell' },
 	'toast.ready': { en: 'The volume is on the desk', sv: 'Volymen ligger på bordet' },
 	'toast.disk': {
 		en: 'Fetching the volume from your shelf · {done} of {total} MB',
@@ -143,6 +151,9 @@ const strings = {
 	'export.alto': { en: 'ALTO XML', sv: 'ALTO XML' },
 	'export.page': { en: 'PAGE XML', sv: 'PAGE XML' },
 	'export.title': { en: 'Download as', sv: 'Ladda ner som' },
+	'export.menu': { en: 'Export', sv: 'Exportera' },
+	'export.txtNote': { en: 'plain text', sv: 'ren text' },
+	'export.xmlNote': { en: 'layout and text', sv: 'layout och text' },
 
 	'details.title': { en: 'Details', sv: 'Detaljer' },
 	'details.close': { en: 'Close details', sv: 'Stäng detaljer' },

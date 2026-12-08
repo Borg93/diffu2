@@ -1,6 +1,6 @@
 <script lang="ts">
 	/**
-	 * The transcription on a sheet of paper: one paragraph a block, each tied to its rectangle on the page. While it
+	 * The transcription on a plain surface: one paragraph a block, each tied to its rectangle on the page. While it
 	 * is written the newest word is deciphered in place and a caret follows; a block that has just finished settles
 	 * from look-alike letters to its text in one short pass; the sheet scrolls along.
 	 */
@@ -13,7 +13,6 @@
 		waiting = false,
 		streaming = false,
 		placeholder = false,
-		stamp,
 		hovered = $bindable(),
 		colour,
 		onselect,
@@ -22,10 +21,8 @@
 		/** The model is looking at the page: faint lines wait for the text. */
 		waiting?: boolean;
 		streaming?: boolean;
-		/** No page yet: a short note where the text will appear. */
+		/** No text yet and none being waited for: a short note where the text will appear. */
 		placeholder?: boolean;
-		/** "Transcribed · 14 s" once done. */
-		stamp?: string | undefined;
 		hovered?: number | undefined;
 		colour: (cls: string | null) => string;
 		onselect: (index: number) => void;
@@ -39,6 +36,25 @@
 		return at < 0
 			? { head: text, tail: '', count: 0 }
 			: { head: text.slice(0, at), tail: text.slice(at), count: text.slice(0, at).split(/\s+/).length };
+	};
+
+	/**
+	 * A finished table block's LaTeX (`\begin{tabular}{cc} a & b\\ ... \end{tabular}`, as the model writes tables) as
+	 * rows of cells, or null when the block holds no table. Shown as a table; the exports keep the model's own text.
+	 */
+	const tableRows = (text: string): string[][] | null => {
+		if (!text.includes('\\begin{tabular}')) return null;
+		const body = text
+			.replace(/\\begin\{tabular\}\{[^}]*\}/g, '')
+			.replace(/\\end\{tabular\}/g, '')
+			.replace(/\\hline/g, '')
+			.replace(/\\multicolumn\{\d+\}\{[^}]*\}\{([^}]*)\}/g, '$1')
+			.replace(/\\linebreak\{\}/g, ' ');
+		const rows = body
+			.split('\\\\')
+			.map((row) => row.split('&').map((cell) => cell.trim()))
+			.filter((row) => row.some((cell) => cell !== ''));
+		return rows.length > 0 ? rows : null;
 	};
 
 	// Back to the top once the page is read.
@@ -56,7 +72,6 @@
 
 <div class="paper" data-testid="answer">
 	<div class="scroll" bind:this={scroller}>
-		{#if stamp}<div class="stamp" data-testid="stamp">{stamp}</div>{/if}
 		{#if placeholder}<p class="hint">{t('text.hint')}</p>{/if}
 		{#each blocks as block, i (i)}
 			{@const live = streaming && i === blocks.length - 1 && !block.box}
@@ -81,6 +96,19 @@
 							aria-hidden="true"
 						></span>
 					</p>
+				{:else if tableRows(block.text)}
+					{@const rows = tableRows(block.text) ?? []}
+					<div class="table-wrap">
+						<table>
+							<tbody>
+								{#each rows as row, r (r)}
+									<tr
+										>{#each row as cell, c (c)}<td>{cell}</td>{/each}</tr
+									>
+								{/each}
+							</tbody>
+						</table>
+					</div>
 				{:else if streaming}
 					<!-- Finished during this read: settles once from look-alike letters to its text. -->
 					<p><Decipher word={block.text} /></p>
@@ -100,108 +128,102 @@
 
 <style>
 	.paper {
-		position: relative;
 		flex: 1;
 		min-height: 0;
-		border-radius: 3px;
-		background:
-			radial-gradient(ellipse 120% 60% at 50% 0%, rgb(255 250 235 / 0.6), transparent 70%),
-			linear-gradient(180deg, var(--paper), var(--paper-2));
-		color: var(--paper-ink);
-		box-shadow:
-			0 1px 0 rgb(0 0 0 / 0.3),
-			var(--shadow);
-	}
-	/* The bottom edge fades, so that text never looks cut off mid-line. */
-	.paper::after {
-		content: '';
-		position: absolute;
-		left: 0;
-		right: 0;
-		bottom: 0;
-		height: 36px;
-		border-radius: 0 0 3px 3px;
-		background: linear-gradient(180deg, transparent, var(--paper-2));
-		pointer-events: none;
+		border: 1px solid var(--line);
+		border-radius: var(--radius);
+		background: var(--surface);
+		color: var(--ink);
 	}
 	.scroll {
 		height: 100%;
 		overflow: auto;
-		padding: var(--s5) var(--s6) var(--s6);
+		padding: var(--s5) var(--s5) var(--s4);
+		scrollbar-width: thin;
+		scrollbar-color: var(--line-strong) transparent;
 	}
 	section {
-		position: relative;
-		margin: 0 calc(-1 * var(--s3)) var(--s4);
-		padding: var(--s2) var(--s3);
+		margin: 0 calc(-1 * var(--s3)) var(--s3);
+		padding: var(--s1) var(--s3) 6px;
 		border-left: 2px solid transparent;
-		border-radius: 2px;
+		border-radius: 0 4px 4px 0;
 		transition:
 			background 0.15s,
 			border-color 0.15s;
-		animation: appear 0.4s ease-out;
+		animation: appear 0.3s ease-out;
+	}
+	section:last-child {
+		margin-bottom: 0;
 	}
 	section.hovered {
-		background: color-mix(in srgb, var(--c) 9%, transparent);
+		background: color-mix(in srgb, var(--c) 6%, transparent);
 		border-left-color: var(--c);
 	}
 	.tag {
 		padding: 0;
 		border: 0;
 		background: none;
-		color: var(--c);
-		font: 600 11px/1.4 var(--type);
-		letter-spacing: 0.12em;
+		color: var(--muted);
+		font: 600 10.5px/1.6 var(--font);
+		letter-spacing: 0.09em;
 		text-transform: uppercase;
 	}
+	.tag:hover,
+	section.hovered .tag {
+		color: var(--c);
+	}
 	section.open .tag {
-		color: var(--paper-faint);
+		color: var(--faint);
+	}
+	.table-wrap {
+		overflow-x: auto;
+	}
+	table {
+		border-collapse: collapse;
+		font-family: var(--reading);
+		font-size: 16px;
+		line-height: 1.4;
+	}
+	td {
+		padding: 3px 18px 3px 0;
+		border-bottom: 1px solid var(--line);
+		vertical-align: top;
+	}
+	tr:last-child td {
+		border-bottom: 0;
 	}
 	p {
-		margin: var(--s1) 0 0;
-		font: 17px/1.75 var(--reading);
+		margin: 2px 0 0;
+		font: 17px/1.55 var(--reading);
 		white-space: pre-line;
 		overflow-wrap: anywhere;
 	}
 	.hint {
 		margin: 0;
-		font: italic 16px/1.6 var(--reading);
-		color: var(--paper-faint);
+		font: 14px/1.5 var(--font);
+		color: var(--faint);
 	}
 	.caret {
 		display: inline-block;
-		width: 2px;
-		height: 1.05em;
+		width: 1.5px;
+		height: 1em;
 		margin-left: 1px;
 		vertical-align: text-bottom;
 		background: var(--accent);
 		animation: blink 1s steps(2) infinite;
 	}
-	.stamp {
-		float: right;
-		margin: -4px -8px var(--s3) var(--s4);
-		padding: 4px 10px;
-		border: 2px solid var(--accent);
-		border-radius: 4px;
-		color: var(--accent);
-		font: 700 13px/1.3 var(--type);
-		letter-spacing: 0.08em;
-		text-transform: uppercase;
-		transform: rotate(-4deg);
-		opacity: 0.85;
-		animation: stamp 0.35s cubic-bezier(0.2, 1.6, 0.4, 1);
-	}
 	.skeleton {
 		display: flex;
 		flex-direction: column;
-		gap: 16px;
+		gap: 14px;
 		padding-top: var(--s2);
 	}
 	.skeleton span {
-		height: 11px;
-		border-radius: 6px;
-		background: linear-gradient(90deg, #e2d6bf 0%, #d4c5aa 50%, #e2d6bf 100%);
+		height: 9px;
+		border-radius: 5px;
+		background: linear-gradient(90deg, var(--surface-2) 0%, var(--line) 50%, var(--surface-2) 100%);
 		background-size: 200% 100%;
-		animation: shimmer 1.6s steps(48) infinite;
+		animation: shimmer 1.8s steps(54) infinite;
 	}
 	@keyframes shimmer {
 		from {
@@ -219,12 +241,6 @@
 	@keyframes appear {
 		from {
 			opacity: 0;
-		}
-	}
-	@keyframes stamp {
-		from {
-			opacity: 0;
-			transform: rotate(-4deg) scale(1.6);
 		}
 	}
 </style>

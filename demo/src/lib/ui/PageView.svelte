@@ -1,11 +1,11 @@
 <script lang="ts">
 	/**
-	 * The page on the desk under a warm lamp, fit to its column. Every motion follows what the reader really does:
-	 * - `dimmed`: the model is still loading; the page lies still and a little dark.
-	 * - `scanning`: the vision encoder runs; a lamp band sweeps down and faint glyph-like strokes shimmer over the
+	 * The page, fit to its column. Every motion follows what the reader really does:
+	 * - `dimmed`: the model is still loading; the page lies still and faded.
+	 * - `scanning`: the vision encoder runs; a faint band sweeps down and glyph-like strokes shimmer over the
 	 *   page's line areas (found from the image's own row darkness, not from the model).
 	 * - while tokens come, a loupe follows the block being read (`focus`) and each finished block is drawn as an
-	 *   ink stroke; the newest one breathes.
+	 *   thin oxblood stroke; the newest one breathes.
 	 * Motion is stepped to at most 30 changes a second, and none plays with reduced motion.
 	 */
 	import { t } from '#lib/i18n.svelte.ts';
@@ -114,7 +114,6 @@
 	>
 		<div class="sheet" class:dimmed>
 			<img {src} alt={t('page.alt')} onload={(e) => findBands(e.currentTarget as HTMLImageElement)} />
-			<div class="lamp" aria-hidden="true"></div>
 			{#if scanning}
 				<div class="glyphs" aria-hidden="true">
 					{#each bands as [top, bottom], i (i)}
@@ -177,7 +176,7 @@
 		min-height: 0;
 		display: flex;
 		justify-content: center;
-		align-items: flex-start;
+		align-items: center;
 	}
 	.frame {
 		position: relative;
@@ -189,13 +188,13 @@
 		inset: 0;
 		border-radius: 2px;
 		overflow: hidden;
+		background: var(--surface-2);
 		box-shadow:
-			0 0 0 1px rgb(0 0 0 / 0.4),
-			0 18px 50px rgb(0 0 0 / 0.65);
+			0 0 0 1px var(--line),
+			var(--shadow-sm);
 	}
 	img,
 	svg,
-	.lamp,
 	.sweep,
 	.glyphs {
 		position: absolute;
@@ -205,76 +204,69 @@
 		display: block;
 	}
 	img {
-		transition: filter 0.6s;
+		transition:
+			opacity 0.6s,
+			filter 0.6s;
 	}
 	.dimmed img {
-		filter: brightness(0.62) saturate(0.7);
-	}
-	/* The lamp: warm light on the top middle, the corners falling into shadow. */
-	.lamp {
-		pointer-events: none;
-		background:
-			radial-gradient(ellipse 80% 60% at 50% 25%, rgb(255 205 130 / 0.16), transparent 70%),
-			radial-gradient(ellipse 110% 90% at 50% 45%, transparent 60%, rgb(20 10 0 / 0.35) 100%);
-		mix-blend-mode: multiply;
+		opacity: 0.55;
+		filter: saturate(0.6);
 	}
 	.sweep {
 		pointer-events: none;
 		background: linear-gradient(
 			180deg,
 			transparent 0%,
-			transparent 40%,
-			rgb(255 214 150 / 0.4) 50%,
-			transparent 60%,
+			transparent 44%,
+			rgb(122 46 42 / 0.1) 50%,
+			transparent 56%,
 			transparent 100%
 		);
 		background-size: 100% 260%;
-		mix-blend-mode: screen;
+		mix-blend-mode: multiply;
 		/* 105 steps in 3.5 s: 30 changes a second. */
 		animation: sweep 3.5s steps(105) infinite;
 	}
 	.glyphs {
 		pointer-events: none;
 	}
-	/* Glyph-like marks: slanted minims and loops in faint ink, drawn by gradients (no font needed). */
+	/* Glyph-like marks: slanted minims in faint oxblood, drawn by gradients (no font needed). */
 	.glyphs span {
 		position: absolute;
 		left: 9%;
 		right: 9%;
-		background:
-			repeating-linear-gradient(
-				104deg,
-				transparent 0 5px,
-				rgb(120 60 20 / 0.55) 5px 6.5px,
-				transparent 6.5px 9px,
-				rgb(120 60 20 / 0.4) 9px 10px,
-				transparent 10px 17px,
-				rgb(120 60 20 / 0.5) 17px 18.5px,
-				transparent 18.5px 31px
-			),
-			linear-gradient(180deg, transparent 30%, rgb(255 214 150 / 0.35) 50%, transparent 70%);
+		background: repeating-linear-gradient(
+			104deg,
+			transparent 0 5px,
+			rgb(122 46 42 / 0.45) 5px 6.5px,
+			transparent 6.5px 9px,
+			rgb(122 46 42 / 0.3) 9px 10px,
+			transparent 10px 17px,
+			rgb(122 46 42 / 0.4) 17px 18.5px,
+			transparent 18.5px 31px
+		);
 		opacity: 0;
 		animation: glimmer 2s steps(12) infinite;
 	}
 	rect {
 		fill: transparent;
 		stroke: var(--c);
-		stroke-width: 2;
+		stroke-width: 1.5;
 		stroke-linecap: round;
 		vector-effect: non-scaling-stroke;
 		stroke-dasharray: 1;
 		stroke-dashoffset: 0;
 		cursor: pointer;
-		/* An ink stroke: drawn once, around the block, in 15 steps. */
+		/* A stroke drawn once around the block, in 15 steps. */
 		animation: ink 0.5s steps(15) both;
 		transition: fill 0.15s;
 	}
 	rect.hovered {
-		fill: color-mix(in srgb, var(--c) 14%, transparent);
-		stroke-width: 2.8;
+		fill: color-mix(in srgb, var(--c) 10%, transparent);
+		stroke-width: 2.2;
 	}
 	rect.newest {
-		stroke-width: 2.8;
+		stroke-width: 2;
 		animation:
 			ink 0.5s steps(15) both,
 			pulse 1.4s steps(28) 0.5s infinite;
@@ -285,12 +277,12 @@
 		left: 0;
 		top: 0;
 		border-radius: 50%;
-		border: 3px solid #3a2a1c;
+		border: 2px solid var(--surface);
+		background-color: var(--surface);
 		background-repeat: no-repeat;
 		box-shadow:
-			0 0 0 1px rgb(255 230 190 / 0.5),
-			0 10px 28px rgb(0 0 0 / 0.55),
-			inset 0 0 18px rgb(255 214 150 / 0.35);
+			0 0 0 1px var(--accent),
+			0 8px 24px rgb(31 26 23 / 0.22);
 		pointer-events: none;
 		/* At most 30 changes a second: 21 steps over 0.7 s. */
 		transition:
@@ -311,7 +303,7 @@
 			opacity: 0;
 		}
 		50% {
-			opacity: 0.28;
+			opacity: 0.2;
 		}
 	}
 	@keyframes pulse {

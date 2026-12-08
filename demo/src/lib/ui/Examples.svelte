@@ -21,7 +21,7 @@
 
 {#if examples.length}
 	<section class="examples" class:compact data-testid="examples">
-		<h2>{compact ? t('examples.compact') : t('examples.title')}</h2>
+		<h2 class="label">{compact ? t('examples.compact') : t('examples.title')}</h2>
 		<div class="row">
 			{#each examples as example (example.file)}
 				<button onclick={() => onpick(example)} title={caption(example)}>
@@ -37,56 +37,48 @@
 	.examples {
 		display: flex;
 		flex-direction: column;
-		gap: var(--s2);
-	}
-	h2 {
-		margin: 0;
-		font: 600 12px/1.4 var(--type);
-		letter-spacing: 0.12em;
-		text-transform: uppercase;
-		color: var(--muted);
-	}
-	.row {
-		display: flex;
-		gap: var(--s5);
+		gap: var(--s3);
 	}
 	.row {
 		display: grid;
 		grid-template-columns: repeat(3, minmax(0, 1fr));
+		gap: var(--s4);
 	}
 	button {
 		display: flex;
 		flex-direction: column;
-		gap: var(--s2);
 		padding: 0;
-		border: 0;
-		background: none;
+		overflow: hidden;
+		border: 1px solid var(--line);
+		border-radius: var(--radius);
+		background: var(--surface);
 		text-align: left;
 		color: var(--ink);
+		box-shadow: var(--shadow-sm);
 		transition:
 			border-color 0.15s,
+			box-shadow 0.15s,
 			transform 0.15s;
 	}
-	button:hover img,
-	button:focus-visible img {
-		transform: translateY(-3px) rotate(-0.4deg);
-		box-shadow:
-			0 0 0 2px var(--accent),
-			var(--shadow);
+	button:hover,
+	button:focus-visible {
+		border-color: var(--accent);
+		box-shadow: var(--shadow);
+		transform: translateY(-2px);
 	}
 	img {
-		height: 240px;
+		display: block;
+		height: 200px;
 		width: 100%;
 		object-fit: cover;
 		object-position: top;
-		border-radius: 2px;
-		box-shadow: var(--shadow);
-		transition:
-			transform 0.2s,
-			box-shadow 0.2s;
+		border-bottom: 1px solid var(--line);
+		background: var(--surface-2);
 	}
 	span {
-		font: 14px/1.4 var(--reading);
+		padding: 10px 12px 12px;
+		font-size: 13px;
+		line-height: 1.4;
 		color: var(--muted);
 	}
 	.compact button {
@@ -94,10 +86,21 @@
 		align-items: center;
 		width: auto;
 		max-width: 240px;
-		padding: var(--s1) var(--s2) var(--s1) var(--s1);
 	}
 	.compact img {
 		height: 40px;
 		width: 30px;
+		border-bottom: 0;
+	}
+	.compact span {
+		padding: 4px 8px;
+	}
+	@media (max-width: 600px) {
+		.row {
+			grid-template-columns: minmax(0, 1fr);
+		}
+		img {
+			height: 140px;
+		}
 	}
 </style>

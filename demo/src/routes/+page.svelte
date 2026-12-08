@@ -18,8 +18,10 @@
 		type TokensReport,
 	} from '#lib/reader/types.ts';
 	import DetailsDrawer from '#lib/ui/DetailsDrawer.svelte';
+	import ExportMenu from '#lib/ui/ExportMenu.svelte';
 	import Dropzone from '#lib/ui/Dropzone.svelte';
 	import Examples, { type Example } from '#lib/ui/Examples.svelte';
+	import type { ExportKind } from '#lib/ui/ExportMenu.svelte';
 	import Icon from '#lib/ui/Icon.svelte';
 	import LoadToast from '#lib/ui/LoadToast.svelte';
 	import PageView from '#lib/ui/PageView.svelte';
@@ -127,10 +129,22 @@
 		for (let i = blocks.length - 1; i >= 0; i--) if (blocks[i]!.box) return i;
 		return undefined;
 	});
+	/**
+	 * Slow only when the vision encoder or the decoder runs on the CPU. embed_tokens is a table lookup: on an adapter
+	 * without shader-f16 it alone falls back to WASM and costs nothing worth a warning.
+	 */
 	const onCpu = $derived(
-		loaded !== undefined && (loaded.backend === 'wasm' || loaded.sessions.some((s) => s.backend === 'wasm')),
+		loaded !== undefined &&
+			(loaded.backend === 'wasm' ||
+				loaded.sessions.some((s) => s.graph !== 'embed_tokens' && s.backend === 'wasm')),
+	);
+	const doneSeconds = $derived(
+		result
+			? Math.round((result.preprocessSeconds + result.visionSeconds + result.decodeSeconds) * 10) / 10
+			: 0,
 	);
 	const software = $derived(loaded?.adapter?.fallback ?? false);
+	const slow = $derived((onCpu || software) && !bannerClosed);
 	const visionKey = $derived(`htr-vision:${loaded?.pack}:${loaded?.sessions[0]?.backend}`);
 	const visionEstimate = $derived.by(() => {
 		if (!pageReport || !loaded) return undefined;
@@ -155,7 +169,10 @@
 				visionEstimate && step === 'vision' ? t('phase.visionUsual', { t: Math.round(visionEstimate) }) : '';
 			return t('phase.vision', { t: since(client.state.since) }) + usual;
 		}
-		return words === 1 ? t('phase.decodeOne') : t('phase.decode', { n: num(words) });
+		const elapsed = since(readStarted);
+		return words === 1
+			? t('phase.decodeOne', { t: elapsed })
+			: t('phase.decode', { n: num(words), t: elapsed });
 	});
 	const colour = (cls: string | null) => `var(--cls-${cls === null ? 0 : classes.indexOf(cls) % 6})`;
 	const mb = (bytes: number) => `${Math.round(bytes / 1e6)} MB`;
@@ -410,7 +427,7 @@
 		setTimeout(() => (copiedText = false), 1500);
 	}
 
-	function save(kind: 'txt' | 'json' | 'alto' | 'page') {
+	function save(kind: ExportKind) {
 		const base = file?.name.replace(/\.[^.]+$/, '') ?? 'page';
 		const exportPage = {
 			blocks,
@@ -476,9 +493,25 @@
 	}}
 />
 
-<div class="app">
+{#snippet slowNote()}
+	<div
+		class="note warn"
+		data-testid="slow"
+		role="status"
+		title="{software ? t('banner.software') : t('banner.cpu')}{t('banner.minutes')}"
+	>
+		<Icon name="alert" size={15} />
+		<span>{software ? t('banner.shortSoftware') : t('banner.short')}</span>
+		<button class="link" onclick={() => (detailsOpen = true)}>{t('banner.why')}</button>
+		<button class="dismiss" aria-label={t('banner.dismiss')} onclick={() => (bannerClosed = true)}
+			><Icon name="x" size={13} /></button
+		>
+	</div>
+{/snippet}
+
+<div class="app" class:chosen={!!imageUrl}>
 	<header>
-		<div>
+		<div class="brand">
 			<h1>{t('app.title')}</h1>
 			<p>{t('app.lead')}</p>
 		</div>
@@ -491,51 +524,11 @@
 				data-testid="language">{t('app.language')}</button
 			>
 			<button class="btn quiet" onclick={() => (detailsOpen = true)} data-testid="details-button">
-				<Icon name="settings" />
+				<Icon name="settings" size={16} />
 				{t('app.details')}
 			</button>
 		</div>
 	</header>
-
-	<div class="progress" class:active={inferring} data-testid="state">
-		<div class="line" aria-hidden="true"><i></i></div>
-		<div class="phase">
-			{#if reading}
-				<span>{phase}</span>
-				{#if stalled}<span class="quiet" data-testid="stalled">{t('phase.stalled', { t: stalled })}{step === 'vision' || step === 'prefill'
-							? t('phase.stalledLong')
-							: ''}</span>{/if}
-				<button class="btn small" onclick={() => abort?.abort()} data-testid="stop">
-					<Icon name="stop" size={12} />
-					{t('phase.stop')}
-				</button>
-			{:else if result}
-				<span class="done"
-					><Icon name="check" size={16} />
-					{t('phase.done', {
-						t: num(
-							Math.round((result.preprocessSeconds + result.visionSeconds + result.decodeSeconds) * 10) / 10,
-						),
-					})}{result.finish === 'length'
-						? t('phase.doneLength')
-						: result.finish === 'stopped'
-							? t('phase.doneStopped')
-							: ''}</span
-				>
-			{/if}
-		</div>
-	</div>
-
-	{#if (onCpu || software) && !bannerClosed}
-		<div class="banner" data-testid="slow">
-			<Icon name="alert" />
-			<span>{software ? t('banner.software') : t('banner.cpu')}{t('banner.minutes')}</span>
-			<button class="link" onclick={() => (detailsOpen = true)}>{t('banner.why')}</button>
-			<button class="btn quiet small" aria-label={t('banner.dismiss')} onclick={() => (bannerClosed = true)}
-				><Icon name="x" size={14} /></button
-			>
-		</div>
-	{/if}
 
 	{#if loadFailure && !reading}
 		<div class="card error" data-testid="failure">
@@ -549,99 +542,132 @@
 		</div>
 	{/if}
 
-	<main style="--ar: {imageUrl && size ? size.width / size.height : 0.75}">
-		<section class="left">
-			{#if !imageUrl}
+	{#if !imageUrl}
+		<main class="start">
+			<div class="column">
+				{#if slow}{@render slowNote()}{/if}
 				<Dropzone onfile={start} />
 				<RiksarkivetImport onfile={start} />
 				<Examples {examples} onpick={pickExample} />
-			{:else if size}
-				<PageView
-					src={imageUrl}
-					width={size.width}
-					height={size.height}
+			</div>
+		</main>
+	{:else}
+		<main class="desk">
+			<section class="panel page">
+				{#if size}
+					<PageView
+						src={imageUrl}
+						width={size.width}
+						height={size.height}
+						{blocks}
+						dimmed={waitingForModel}
+						{scanning}
+						{focus}
+						{newest}
+						bind:hovered
+						{colour}
+						onselect={(i) => select(i, 'text')}
+					/>
+				{/if}
+				{#if classes.length}
+					<p class="legend">
+						{t('legend')}
+						{#each classes as cls (cls)}<span class="chip" style="--c: {colour(cls)}">{cls}</span>{/each}
+					</p>
+				{/if}
+			</section>
+			<section class="text">
+				{#if wide && !reading}
+					<div class="card">
+						<span>{t('wide.note')}</span>
+						<div class="actions">
+							<button class="btn small" onclick={() => readHalf('left')}>{t('wide.left')}</button>
+							<button class="btn small" onclick={() => readHalf('right')}>{t('wide.right')}</button>
+						</div>
+					</div>
+				{/if}
+				{#if failure}
+					<div class="card error" data-testid="failure">
+						<strong>{fitSide ? t('fail.tooLarge') : t('fail.read')}</strong>
+						<pre>{failure}</pre>
+						<div class="actions">
+							{#if fitSide}
+								<button class="btn primary small" onclick={readScaled} data-testid="read-scaled"
+									>{t('fail.readAt', { px: fitSide })}</button
+								>
+							{:else}
+								<button class="btn primary small" onclick={read} data-testid="retry"
+									><Icon name="refresh" size={14} /> {t('fail.retry')}</button
+								>
+							{/if}
+						</div>
+					</div>
+				{/if}
+				<Transcript
+					placeholder={blocks.length === 0 && !(inferring && !tokens)}
 					{blocks}
-					dimmed={waitingForModel}
-					{scanning}
-					{focus}
-					{newest}
+					waiting={inferring && !tokens}
+					streaming={inferring && !!tokens}
 					bind:hovered
 					{colour}
-					onselect={(i) => select(i, 'text')}
+					onselect={(i) => select(i, 'box')}
 				/>
-			{/if}
-			{#if imageUrl && classes.length}
-				<p class="caption">
-					{t('legend')}
-					{#each classes as cls (cls)}<span class="chip" style="--c: {colour(cls)}">{cls}</span>{/each}
-				</p>
-			{/if}
-		</section>
-		<section class="right">
-			{#if wide && !reading}
-				<div class="card note">
-					{t('wide.note')}
-					<div class="actions">
-						<button class="btn" onclick={() => readHalf('left')}>{t('wide.left')}</button>
-						<button class="btn" onclick={() => readHalf('right')}>{t('wide.right')}</button>
-					</div>
-				</div>
-			{/if}
-			{#if failure}
-				<div class="card error" data-testid="failure">
-					<strong>{fitSide ? t('fail.tooLarge') : t('fail.read')}</strong>
-					<pre>{failure}</pre>
-					<div class="actions">
-						{#if fitSide}
-							<button class="btn primary" onclick={readScaled} data-testid="read-scaled"
-								>{t('fail.readAt', { px: fitSide })}</button
-							>
-						{:else}
-							<button class="btn primary" onclick={read} data-testid="retry"
-								><Icon name="refresh" size={16} /> {t('fail.retry')}</button
-							>
-						{/if}
-						<button class="btn" onclick={reset}>{t('fail.another')}</button>
-					</div>
-				</div>
-			{/if}
-			<Transcript
-				placeholder={!imageUrl}
-				{blocks}
-				waiting={inferring && !tokens}
-				streaming={inferring && !!tokens}
-				stamp={result && !reading && result.finish === 'stop'
-					? t('done.stamp', {
-							t: num(Math.round(result.preprocessSeconds + result.visionSeconds + result.decodeSeconds)),
-						})
-					: undefined}
-				bind:hovered
-				{colour}
-				onselect={(i) => select(i, 'box')}
-			/>
-			{#if result && !reading}
-				<div class="actions finished">
-					<button class="btn" onclick={copyText} data-testid="copy-text"
-						><Icon name={copiedText ? 'check' : 'copy'} size={16} />
-						{copiedText ? t('done.copied') : t('done.copy')}</button
+			</section>
+		</main>
+
+		<footer class="bar" class:active={inferring} data-testid="state">
+			<div class="status">
+				{#if reading}
+					<span class="dot live" aria-hidden="true"></span>
+					<span class="phase">{phase}</span>
+					{#if stalled}<span class="quiet" data-testid="stalled">{t('phase.stalled', { t: stalled })}{step === 'vision' || step === 'prefill'
+								? t('phase.stalledLong')
+								: ''}</span>{/if}
+				{:else if result}
+					<span class="dot ok" aria-hidden="true"></span>
+					<span class="phase" data-testid="stamp"
+						>{t('phase.done', { t: num(doneSeconds) })}{t('phase.words', { n: num(words) })}{result.finish ===
+						'length'
+							? t(
+									'phase.doneLength',
+								)
+							: result.finish ===
+								  'stopped'
+								? t(
+										'phase.doneStopped',
+									)
+								: ''}</span
 					>
-					<span class="downloads" role="group" aria-label={t('export.title')}>
-						<Icon name="download" size={16} />
-						<button class="btn" onclick={() => save('txt')}>.txt</button>
-						<button class="btn" onclick={() => save('json')} title={t('done.json')}>JSON</button>
-						<button class="btn" onclick={() => save('alto')} data-testid="save-alto">ALTO XML</button>
-						<button class="btn" onclick={() => save('page')} data-testid="save-page">PAGE XML</button>
-					</span>
+				{:else if failure}
+					<span class="dot bad" aria-hidden="true"></span>
+					<span class="phase">{fitSide ? t('fail.tooLarge') : t('fail.read')}</span>
+				{/if}
+				{#if slow}{@render slowNote()}{/if}
+			</div>
+			<div class="actions">
+				{#if reading}
+					<button class="btn" onclick={() => abort?.abort()} data-testid="stop">
+						<Icon name="stop" size={12} />
+						{t('phase.stop')}
+					</button>
+				{:else}
+					{#if result}
+						<button class="btn" onclick={copyText} data-testid="copy-text"
+							><Icon name={copiedText ? 'check' : 'copy'} size={16} />
+							{copiedText ? t('done.copied') : t('done.copy')}</button
+						>
+						<ExportMenu onsave={save} />
+					{/if}
 					<button class="btn primary" onclick={reset} data-testid="another"
-						><Icon name="image" size={16} /> {t('done.another')}</button
+						><Icon name="image" size={16} /> {result ? t('done.another') : t('fail.another')}</button
 					>
-				</div>
-			{/if}
-		</section>
-	</main>
+				{/if}
+			</div>
+		</footer>
+	{/if}
 </div>
 
-<LoadToast state={client.state} {now} />
+<LoadToast state={client.state} {now} lifted={!!imageUrl} />
 
 <DetailsDrawer
 	bind:open={detailsOpen}
@@ -668,187 +694,281 @@
 	.app {
 		display: flex;
 		flex-direction: column;
-		height: 100vh;
-		max-width: 1600px;
+		min-height: 100vh;
+		max-width: 1560px;
 		margin: 0 auto;
-		padding: var(--s4) var(--s5) var(--s5);
-		gap: var(--s3);
+		padding: 0 var(--s5);
+	}
+	/* With a page chosen everything fits the window: the two columns take what the header and bar leave. */
+	.app.chosen {
+		height: 100vh;
+		height: 100dvh;
 	}
 	header {
+		flex: none;
 		display: flex;
 		justify-content: space-between;
-		align-items: flex-start;
+		align-items: center;
 		gap: var(--s4);
+		min-height: 60px;
+		border-bottom: 1px solid var(--line);
+	}
+	.brand {
+		display: flex;
+		align-items: baseline;
+		flex-wrap: wrap;
+		gap: 2px var(--s3);
+		min-width: 0;
 	}
 	h1 {
 		margin: 0;
-		font: 600 26px/1.2 var(--reading);
-		letter-spacing: 0.01em;
+		font: 600 20px/1.2 var(--reading);
+		letter-spacing: 0.005em;
 	}
-	header p {
-		margin: 2px 0 0;
-		color: var(--muted);
-	}
-	.progress {
-		display: flex;
-		flex-direction: column;
-		gap: var(--s2);
-		min-height: 34px;
-	}
-	.progress .line {
-		position: relative;
-		height: 2px;
-		border-radius: 1px;
-		background: rgb(255 255 255 / 0.06);
-		overflow: hidden;
-	}
-	.progress.active .line i {
-		position: absolute;
-		inset: 0 auto 0 0;
-		width: 30%;
-		background: linear-gradient(90deg, transparent, var(--accent), transparent);
-		animation: slide 1.8s steps(54) infinite;
-	}
-	.phase {
-		display: flex;
-		align-items: center;
-		gap: var(--s3);
-		font-size: 14px;
-		color: var(--muted);
-	}
-	.phase .btn {
-		font: 13px/1.2 var(--font);
-	}
-	.phase .quiet {
-		color: var(--faint);
-	}
-	.done {
-		display: inline-flex;
-		align-items: center;
-		gap: var(--s2);
-		color: var(--ok);
-	}
-	.btn.small {
-		padding: 4px 10px;
-		font-size: 13px;
-	}
-	.banner {
-		display: flex;
-		align-items: center;
-		gap: var(--s3);
-		padding: var(--s2) var(--s3) var(--s2) var(--s4);
-		border: 1px solid var(--line);
-		border-radius: var(--radius-sm);
-		background: var(--panel);
+	.brand p {
+		margin: 0;
 		color: var(--muted);
 		font-size: 14px;
 	}
-	.banner span {
-		flex: 1;
-	}
-	.link {
-		padding: 0;
-		border: 0;
-		background: none;
-		color: var(--accent);
-		text-decoration: underline;
+	.tools {
+		flex: none;
+		display: flex;
+		gap: var(--s1);
 	}
 	main {
 		flex: 1;
 		min-height: 0;
-		display: grid;
-		/* The page as wide as its height allows (at most 60 %), the paper beside it. */
-		grid-template-columns: minmax(0, min(60%, max(46%, calc((100vh - 190px) * var(--ar))))) minmax(0, 1fr);
-		gap: var(--s5);
 	}
-	.caption {
+	/* The empty state: one tidy centred column. */
+	.start {
+		display: flex;
+		justify-content: center;
+		padding: var(--s6) 0 var(--s6);
+	}
+	.column {
+		display: flex;
+		flex-direction: column;
+		gap: var(--s5);
+		width: min(760px, 100%);
+	}
+	/* A page chosen: two equal columns, the page and its text. */
+	.desk {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+		gap: var(--s4);
+		padding-top: var(--s4);
+	}
+	.panel,
+	.text {
+		min-height: 0;
+		display: flex;
+		flex-direction: column;
+		gap: var(--s3);
+	}
+	.panel {
+		padding: var(--s4);
+		border: 1px solid var(--line);
+		border-radius: var(--radius);
+		background: var(--surface);
+	}
+	.legend {
+		flex: none;
 		margin: 0;
-		font-size: 13px;
-		color: var(--faint);
+		font-size: 12px;
+		color: var(--muted);
 		text-align: center;
 	}
 	.chip {
 		display: inline-flex;
 		align-items: center;
-		gap: 4px;
+		gap: 5px;
 		margin-left: var(--s2);
-		color: var(--muted);
+		color: var(--ink);
 	}
 	.chip::before {
 		content: '';
 		width: 10px;
 		height: 10px;
 		border: 1.5px solid var(--c);
-	}
-	.left,
-	.right {
-		min-height: 0;
-		display: flex;
-		flex-direction: column;
-		gap: var(--s3);
+		border-radius: 1px;
 	}
 	.card {
+		flex: none;
 		display: flex;
 		flex-direction: column;
 		gap: var(--s2);
-		padding: var(--s4);
+		padding: var(--s3) var(--s4);
 		border: 1px solid var(--line);
 		border-radius: var(--radius);
-		background: var(--panel);
+		background: var(--surface);
+		color: var(--muted);
+		font-size: 14px;
+	}
+	.app > .card {
+		margin-top: var(--s4);
 	}
 	.card.error {
-		border-color: color-mix(in srgb, var(--danger) 60%, var(--line));
+		border-color: color-mix(in srgb, var(--danger) 35%, var(--line));
+		background: color-mix(in srgb, var(--danger) 4%, var(--surface));
 	}
 	.card.error strong {
 		color: var(--danger);
+		font-weight: 600;
 	}
 	.card pre {
 		margin: 0;
-		max-height: 140px;
+		max-height: 120px;
 		overflow: auto;
 		font: 12px/1.5 var(--mono);
 		white-space: pre-wrap;
 		color: var(--muted);
 	}
-	.card.note {
-		color: var(--muted);
-	}
 	.actions {
 		display: flex;
 		flex-wrap: wrap;
-		gap: var(--s2);
-	}
-	.tools {
-		display: flex;
-		gap: var(--s2);
-	}
-	.downloads {
-		display: inline-flex;
 		align-items: center;
-		gap: var(--s1);
+		gap: var(--s2);
+	}
+	/* One bar under both columns: what is happening on the left, what to do next on the right. */
+	.bar {
+		position: relative;
+		flex: none;
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--s4);
+		min-height: 60px;
+		padding: var(--s3) 0;
+	}
+	/* While the model works, a thin oxblood line runs along the bar's top edge. */
+	.bar.active::before {
+		content: '';
+		position: absolute;
+		top: 0;
+		left: 0;
+		right: 0;
+		height: 2px;
+		background: linear-gradient(90deg, transparent, var(--accent), transparent) no-repeat;
+		background-size: 25% 100%;
+		animation: run 2.4s ease-in-out infinite;
+	}
+	.status {
+		display: flex;
+		align-items: center;
+		flex-wrap: wrap;
+		gap: var(--s2) var(--s3);
+		min-width: 0;
+		font-size: 14px;
+		color: var(--ink);
+	}
+	.phase {
+		font-variant-numeric: tabular-nums;
+	}
+	.quiet {
 		color: var(--muted);
 	}
-	.finished {
+	.dot {
 		flex: none;
+		width: 8px;
+		height: 8px;
+		border-radius: 50%;
+		background: var(--faint);
 	}
-	@keyframes slide {
+	.dot.live {
+		background: var(--accent);
+		animation: breathe 1.6s ease-in-out infinite;
+	}
+	.dot.ok {
+		background: var(--ok);
+	}
+	.dot.bad {
+		background: var(--danger);
+	}
+	.bar .actions {
+		flex: none;
+		justify-content: flex-end;
+	}
+	/* Warnings: a quiet light-amber note, never a banner. */
+	.note.warn {
+		display: inline-flex;
+		align-items: center;
+		align-self: flex-start;
+		gap: var(--s2);
+		padding: 4px 6px 4px 10px;
+		border: 1px solid var(--warn-line);
+		border-radius: 999px;
+		background: var(--warn-bg);
+		color: var(--warn-ink);
+		font-size: 13px;
+		line-height: 1.3;
+	}
+	.column > .note.warn {
+		align-self: center;
+	}
+	.link {
+		padding: 0;
+		border: 0;
+		background: none;
+		color: var(--warn-ink);
+		font-size: 13px;
+		font-weight: 600;
+		text-decoration: underline;
+		text-underline-offset: 2px;
+	}
+	.dismiss {
+		display: grid;
+		place-items: center;
+		width: 20px;
+		height: 20px;
+		padding: 0;
+		border: 0;
+		border-radius: 50%;
+		background: none;
+		color: var(--warn-ink);
+		opacity: 0.7;
+	}
+	.dismiss:hover {
+		opacity: 1;
+		background: rgb(0 0 0 / 0.05);
+	}
+	@keyframes run {
 		from {
-			transform: translateX(-100%);
+			background-position: -40% 0;
 		}
 		to {
-			transform: translateX(260%);
+			background-position: 140% 0;
+		}
+	}
+	@keyframes breathe {
+		50% {
+			opacity: 0.35;
 		}
 	}
 	@media (max-width: 900px) {
 		.app {
+			padding: 0 var(--s4);
+		}
+		.app.chosen {
 			height: auto;
 			min-height: 100vh;
 		}
-		main {
+		.desk {
 			grid-template-columns: minmax(0, 1fr);
 		}
-		.left {
-			height: 70vh;
+		.panel {
+			height: 72vh;
+		}
+		.text {
+			min-height: 50vh;
+		}
+		.bar {
+			position: sticky;
+			bottom: 0;
+			z-index: 10;
+			flex-wrap: wrap;
+			background: var(--bg);
+			border-top: 1px solid var(--line);
+			margin-top: var(--s4);
 		}
 	}
 </style>

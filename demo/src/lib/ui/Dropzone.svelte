@@ -36,7 +36,7 @@
 		take(e.dataTransfer?.files[0]);
 	}}
 >
-	<span class="badge"><Icon name="upload" size={28} /></span>
+	<span class="badge"><Icon name="upload" size={22} /></span>
 	<strong>{t('drop.title')}</strong>
 	<span class="formats">{t('drop.formats')}</span>
 	<input
@@ -58,16 +58,16 @@
 		flex-direction: column;
 		align-items: center;
 		justify-content: center;
-		gap: var(--s2);
-		height: 170px;
-		flex: none;
-		padding: var(--s4);
-		border: 2px dashed color-mix(in srgb, var(--paper) 35%, transparent);
+		gap: 6px;
+		min-height: 190px;
+		padding: var(--s5);
+		border: 1px solid var(--line-strong);
 		border-radius: var(--radius);
-		background: rgb(20 12 6 / 0.45);
+		background: var(--surface);
 		color: var(--muted);
 		text-align: center;
 		cursor: pointer;
+		box-shadow: var(--shadow-sm);
 		transition:
 			border-color 0.15s,
 			background 0.15s;
@@ -75,20 +75,21 @@
 	.zone:hover,
 	.zone.over {
 		border-color: var(--accent);
-		background: rgb(60 30 20 / 0.45);
+		background: color-mix(in srgb, var(--accent) 3%, var(--surface));
 	}
 	.badge {
 		display: grid;
 		place-items: center;
-		width: 52px;
-		height: 52px;
+		width: 48px;
+		height: 48px;
+		margin-bottom: var(--s2);
 		border-radius: 50%;
-		background: var(--panel-2);
+		background: var(--accent-soft);
 		color: var(--accent);
 	}
 	strong {
 		color: var(--ink);
-		font-size: 18px;
+		font-size: 17px;
 		font-weight: 600;
 	}
 	.formats {

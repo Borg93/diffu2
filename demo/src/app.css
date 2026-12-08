@@ -1,46 +1,45 @@
 /* Colours, sizes and type are tokens here; components use only the tokens. */
+/* Colours, sizes and type are tokens here; components use only the tokens. */
 :root {
-	color-scheme: dark;
-	/* An archive reading room: a dark wooden desk, a warm lamp, paper, archival red ink. */
-	--bg: #17100b;
-	--wood-1: #1d140d;
-	--wood-2: #23180f;
-	--lamp: rgb(255 214 150 / 0.16);
-	--panel: #241a12;
-	--panel-2: #2e2218;
-	--line: #4a3a2b;
-	--ink: #f1e7d6;
-	--muted: #c9b9a1;
-	--faint: #94846e;
-	--accent: #c8463b;
-	--accent-ink: #fff6ee;
-	--paper: #f4ecdc;
-	--paper-2: #ebe0cb;
-	--paper-ink: #2b2118;
-	--paper-faint: #75654f;
-	--ok: #9fcf8f;
-	--warn: #e9a95a;
-	--danger: #ff8a7a;
-	/* One ink a block class: archival red first, then other inks. */
-	--cls-0: #c8463b;
-	--cls-1: #3a6ea5;
-	--cls-2: #7d4fa0;
-	--cls-3: #3f7f5a;
-	--cls-4: #b0701f;
-	--cls-5: #a0456e;
+	color-scheme: light;
+	/* A light reading room: warm paper, dark ink, one deep oxblood accent. */
+	--bg: #f6f1e7;
+	--surface: #fbf8f2;
+	--surface-2: #f1ebdf;
+	--line: #e4dccd;
+	--line-strong: #d3c8b5;
+	--ink: #1f1a17;
+	--muted: #6b6259;
+	--faint: #8d8378;
+	--accent: #7a2e2a;
+	--accent-hover: #662522;
+	--accent-ink: #ffffff;
+	--accent-soft: rgb(122 46 42 / 0.08);
+	--ok: #3e7350;
+	--warn-bg: #fbf1dc;
+	--warn-line: #ecd6a6;
+	--warn-ink: #6f4e12;
+	--danger: #9b2c26;
+	/* One ink a block class: the oxblood first, then quiet archival inks. */
+	--cls-0: #7a2e2a;
+	--cls-1: #2f5d8a;
+	--cls-2: #5d4a8c;
+	--cls-3: #3d6b4f;
+	--cls-4: #8a5a1f;
+	--cls-5: #8a3d63;
 	--s1: 4px;
 	--s2: 8px;
 	--s3: 12px;
 	--s4: 16px;
 	--s5: 24px;
 	--s6: 32px;
-	--radius: 12px;
-	--radius-sm: 8px;
-	--font: system-ui, 'Segoe UI', Roboto, 'Helvetica Neue', sans-serif;
+	--radius: 10px;
+	--radius-sm: 6px;
+	--font: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', sans-serif;
 	--reading: 'Iowan Old Style', 'Palatino Linotype', Palatino, 'Book Antiqua', Georgia, serif;
-	--type: 'American Typewriter', 'Courier Prime', 'Courier New', ui-monospace, monospace;
 	--mono: ui-monospace, 'SFMono-Regular', 'JetBrains Mono', Menlo, monospace;
-	--shadow: 0 14px 40px rgb(0 0 0 / 0.55);
+	--shadow-sm: 0 1px 2px rgb(31 26 23 / 0.06);
+	--shadow: 0 8px 28px rgb(31 26 23 / 0.14);
 }
 
 *,
@@ -54,23 +53,9 @@ body {
 	margin: 0;
 	height: 100%;
 	color: var(--ink);
-	font: 16px/1.5 var(--font);
-}
-
-/* The desk: wood grain under a lamp that lights the middle and lets the edges fall into shadow. */
-body {
-	background:
-		radial-gradient(ellipse 70% 55% at 50% 0%, var(--lamp), transparent 70%),
-		radial-gradient(ellipse 120% 90% at 50% 40%, transparent 55%, rgb(0 0 0 / 0.55) 100%),
-		repeating-linear-gradient(
-			92deg,
-			var(--wood-1) 0 7px,
-			var(--wood-2) 7px 9px,
-			var(--wood-1) 9px 19px,
-			#1a110b 19px 22px
-		),
-		var(--bg);
-	background-attachment: fixed;
+	background: var(--bg);
+	font: 15px/1.5 var(--font);
+	-webkit-font-smoothing: antialiased;
 }
 
 button,
@@ -93,20 +78,24 @@ button {
 .btn {
 	display: inline-flex;
 	align-items: center;
-	gap: var(--s2);
-	padding: 7px 14px;
-	border: 1px solid var(--line);
-	border-radius: 999px;
-	background: var(--panel-2);
+	justify-content: center;
+	gap: 6px;
+	height: 34px;
+	padding: 0 14px;
+	border: 1px solid var(--line-strong);
+	border-radius: var(--radius-sm);
+	background: var(--surface);
 	color: var(--ink);
-	font-size: 14px;
-	line-height: 1.2;
+	font: 500 14px/1 var(--font);
+	white-space: nowrap;
 	transition:
 		background 0.15s,
-		border-color 0.15s;
+		border-color 0.15s,
+		color 0.15s;
 }
 .btn:hover:not(:disabled) {
-	border-color: var(--muted);
+	background: var(--surface-2);
+	border-color: var(--faint);
 }
 .btn:disabled {
 	opacity: 0.5;
@@ -116,7 +105,10 @@ button {
 	background: var(--accent);
 	border-color: var(--accent);
 	color: var(--accent-ink);
-	font-weight: 600;
+}
+.btn.primary:hover:not(:disabled) {
+	background: var(--accent-hover);
+	border-color: var(--accent-hover);
 }
 .btn.quiet {
 	background: transparent;
@@ -124,8 +116,23 @@ button {
 	color: var(--muted);
 }
 .btn.quiet:hover:not(:disabled) {
+	background: var(--surface-2);
+	border-color: transparent;
 	color: var(--ink);
-	border-color: var(--line);
+}
+.btn.small {
+	height: 28px;
+	padding: 0 10px;
+	font-size: 13px;
+}
+
+/* Small caps labels over sections: one style everywhere. */
+.label {
+	margin: 0;
+	color: var(--muted);
+	font: 600 11px/1.4 var(--font);
+	letter-spacing: 0.08em;
+	text-transform: uppercase;
 }
 
 .icon {

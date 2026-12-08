@@ -92,7 +92,7 @@ try {
 	]) {
 		const [download] = await Promise.all([
 			page.waitForEvent('download'),
-			page.click(`[data-testid=save-${kind}]`),
+			page.click('[data-testid=export]').then(() => page.click(`[data-testid=save-${kind}]`)),
 		]);
 		await download.saveAs(path.join(outDir, name));
 		report[name] = { file: download.suggestedFilename(), bytes: fs.statSync(path.join(outDir, name)).size };
