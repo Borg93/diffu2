@@ -1,0 +1,24 @@
+[2026-12-05 10:58:01] GPU 1: listing the band's scans (about 10 minutes)
+1,023,104 scans from 0.1 to 0.4 without a Jev score; 0 without their image or label file; 511,552 and 511,552 pairs in /mnt/scratch/gabriel/htr/quality/jev_band/band.new.a.tsv and /mnt/scratch/gabriel/htr/quality/jev_band/band.new.b.tsv
+[2026-12-05 11:04:19] GPU 1: Jev over the band: lists a b.rev, 511552 and 511552 scans in the halves; 20000 scans scored before
+[2026-12-05 16:26:44] GPU 1: a: a call ended with 0: 50000 were to score, 50000 more scans held (70000 in all); 2.6 scans and 141 lines a second
+[2026-12-05 20:23:46] GPU 1: Jev over the band: lists a b.rev, 511552 and 511552 scans in the halves; 105840 scans scored before
+[2026-12-05 20:38:46] GPU 2: Jev over the band: lists b a.rev, 511552 and 511552 scans in the halves; 105840 scans scored before
+[2026-12-06 01:44:10] GPU 1: a: a call ended with 0: 50000 were to score, 96080 more scans held (201920 in all); 2.6 scans and 141 lines a second
+[2026-12-06 01:56:48] GPU 2: b: a call ended with 0: 50000 were to score, 100000 more scans held (205840 in all); 2.6 scans and 142 lines a second
+[2026-12-06 07:05:34] GPU 1: a: a call ended with 0: 50000 were to score, 100000 more scans held (301920 in all); 2.6 scans and 140 lines a second
+[2026-12-06 07:14:50] GPU 2: b: a call ended with 0: 50000 were to score, 100000 more scans held (305840 in all); 2.6 scans and 142 lines a second
+[2026-12-06 12:25:18] GPU 1: a: a call ended with 0: 50000 were to score, 100000 more scans held (401920 in all); 2.6 scans and 141 lines a second
+[2026-12-06 12:31:33] GPU 2: b: a call ended with 0: 50000 were to score, 100000 more scans held (405840 in all); 2.6 scans and 142 lines a second
+[2026-12-06 16:49:00] GPU 2: Jev stopped by hand for the soak run and the full-size RL run (Gabriel 6 Dec: recover and fix); 482640 scans scored
+[2026-12-06 21:41:00] GPU 1: Jev over the band: lists a b.rev, 511552 and 511552 scans in the halves; 482640 scans scored before
+[2026-12-07 03:06:49] GPU 1: a: a call ended with 0: 50000 were to score, 50000 more scans held (532640 in all); 2.6 scans and 138 lines a second
+[2026-12-07 08:27:35] GPU 1: a: a call ended with 0: 50000 were to score, 50000 more scans held (582640 in all); 2.6 scans and 141 lines a second
+[2026-12-07 13:49:21] GPU 1: a: a call ended with 0: 50000 were to score, 50000 more scans held (632640 in all); 2.6 scans and 140 lines a second
+[2026-12-07 18:01:48] GPU 2: the card is in use (11033 MiB): not started
+[2026-12-07 19:18:48] GPU 1: a: a call ended with 0: 50000 were to score, 50000 more scans held (682640 in all); 2.5 scans and 137 lines a second
+[2026-12-07 23:03:49] GPU 1: a: a call ended with 0: 34752 were to score, 34752 more scans held (717392 in all); 2.6 scans and 139 lines a second
+[2026-12-07 23:08:11] GPU 1: a: a call ended with 0: 0 were to score, 0 more scans held (717392 in all); 2.6 scans and 139 lines a second
+[2026-12-07 23:08:11] GPU 1: a: done
+[2026-12-08 05:21:50] GPU 1: b.rev: a call ended with 0: 50000 were to score, 50000 more scans held (767392 in all); 2.3 scans and 121 lines a second
+[2026-12-08 10:02:15] GPU 1: stopped by hand on Gabriel's word (GPU 1 left for another person); resumes on GPU 2 after the pool_v2 re-read
