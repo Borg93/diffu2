@@ -1,0 +1,67 @@
+"""Time the published reader in vLLM on the 200 test pages: the card's request, N pages in flight.
+
+    python speed_bench.py URL IMAGES_DIR OUT.jsonl CONCURRENCY [WARMUP_DIR]
+
+Warm-up pages (other images, so no test page is cached by the server) are sent first and not timed.
+Prints pages a second, median and p90 seconds a page, output tokens a second; writes one line a page.
+"""
+
+import asyncio
+import base64
+import json
+import statistics
+import sys
+import time
+from pathlib import Path
+
+import httpx
+
+PROMPT = "</s><s><predict_bbox><predict_classes><output_markdown><predict_text_in_pic>"
+
+
+def body(image: Path) -> dict:
+    data = base64.b64encode(image.read_bytes()).decode()
+    return {
+        "model": "nemotron-parse",
+        "messages": [{"role": "user", "content": [
+            {"type": "text", "text": PROMPT},
+            {"type": "image_url", "image_url": {"url": "data:image/jpeg;base64," + data}},
+        ]}],
+        "temperature": 0, "max_tokens": 8744, "top_k": 1, "repetition_penalty": 1.1, "skip_special_tokens": False,
+        "repetition_detection": {"min_pattern_size": 4, "max_pattern_size": 120, "min_count": 6},
+    }
+
+
+async def read(client: httpx.AsyncClient, url: str, image: Path, gate: asyncio.Semaphore) -> dict:
+    async with gate:
+        start = time.perf_counter()
+        response = await client.post(f"{url}/chat/completions", json=body(image))
+        seconds = time.perf_counter() - start
+    response.raise_for_status()
+    answer = response.json()
+    return {"id": image.stem, "seconds": seconds, "tokens": answer["usage"]["completion_tokens"],
+            "finish": answer["choices"][0]["finish_reason"], "raw": answer["choices"][0]["message"]["content"]}
+
+
+async def main() -> None:
+    url, images, out, concurrency = sys.argv[1], Path(sys.argv[2]), Path(sys.argv[3]), int(sys.argv[4])
+    pages = sorted(images.glob("*.jpg"))
+    async with httpx.AsyncClient(timeout=600) as client:
+        if len(sys.argv) > 5:
+            warm = sorted(Path(sys.argv[5]).glob("*.jpg"))
+            await asyncio.gather(*(read(client, url, p, asyncio.Semaphore(concurrency)) for p in warm))
+        gate = asyncio.Semaphore(concurrency)
+        start = time.perf_counter()
+        rows = await asyncio.gather(*(read(client, url, p, gate) for p in pages))
+        wall = time.perf_counter() - start
+    out.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows), encoding="utf-8")
+    seconds = sorted(r["seconds"] for r in rows)
+    tokens = sum(r["tokens"] for r in rows)
+    print(json.dumps({"concurrency": concurrency, "pages": len(rows), "wall_s": round(wall, 1),
+                      "pages_per_s": round(len(rows) / wall, 2), "median_s": round(statistics.median(seconds), 2),
+                      "p90_s": round(seconds[int(0.9 * len(seconds))], 2), "tokens_per_s": round(tokens / wall),
+                      "not_stopped": sum(r["finish"] != "stop" for r in rows)}))
+
+
+if __name__ == "__main__":
+    asyncio.run(main())
