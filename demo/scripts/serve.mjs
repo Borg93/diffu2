@@ -22,7 +22,7 @@ const MODEL = process.env.HTR_MODEL ?? '/mnt/scratch/gabriel/htr/hub_stage_1207/
 const PORT = Number(process.env.PORT ?? 8765);
 const HOST = '127.0.0.1';
 
-const PACK_NAMES = new Set(['fp32_web', 'fp16', 'fp16_g4', 'q8', 'q4', 'q8v', 'int8dyn']);
+const PACK_NAMES = new Set(['fp32_web', 'fp32_web_g4', 'fp16', 'fp16_g4', 'q8', 'q4', 'q8v', 'int8dyn']);
 const PACK_FILE = /^(vision_encoder|embed_tokens|decoder_model_merged)\.onnx(_data)?$/;
 const MODEL_FILES = new Set(['tokenizer.json', 'tokenizer_config.json']);
 const RA_HOSTS = new Set(['oai-pmh.riksarkivet.se', 'lbiiif.riksarkivet.se']);
