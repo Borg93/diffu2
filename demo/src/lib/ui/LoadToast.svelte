@@ -1,5 +1,6 @@
 <script lang="ts">
 	/** The model's download and preparation, bottom right; a short "Ready" when it is done, then nothing. */
+	import { num, t } from '#lib/i18n.svelte.ts';
 	import type { WorkerState } from '#lib/reader/types.ts';
 	import Icon from './Icon.svelte';
 
@@ -13,16 +14,16 @@
 		wasLoading = loading;
 	});
 
-	const mb = (n: number) => Math.round(n / 1e6).toLocaleString('en');
+	const mb = (n: number) => num(Math.round(n / 1e6));
 	const text = $derived.by(() => {
-		if (worker.phase !== 'loading') return 'Model ready';
+		if (worker.phase !== 'loading') return t('toast.ready');
 		const b = worker.bytes;
 		if (worker.step === 'download' && b && b.done < b.total)
 			return b.fromDisk
-				? `Loading the model from this browser · ${mb(b.done)} of ${mb(b.total)} MB`
-				: `Downloading the model · ${mb(b.done)} of ${mb(b.total)} MB · ${(b.perSecond / 1e6).toFixed(0)} MB/s`;
-		const t = worker.since ? Math.round((now - worker.since) / 1000) : 0;
-		return `Preparing the model…${t >= 3 ? ` ${t} s` : ''}`;
+				? t('toast.disk', { done: mb(b.done), total: mb(b.total) })
+				: t('toast.net', { done: mb(b.done), total: mb(b.total), speed: Math.round(b.perSecond / 1e6) });
+		const s = worker.since ? Math.round((now - worker.since) / 1000) : 0;
+		return `${t('toast.seat')}${s >= 3 ? ` ${s} s` : ''}`;
 	});
 	const visible = $derived(worker.phase === 'loading' || now < readyUntil);
 </script>
@@ -35,6 +36,7 @@
 			<span class="tick"><Icon name="check" size={16} /></span>
 		{/if}
 		<div class="body">
+			<small>{t('toast.slip')}</small>
 			<span>{text}</span>
 			{#if worker.phase === 'loading'}
 				<div class="bar" class:indeterminate={worker.step !== 'download' || worker.progress == null}>
@@ -48,21 +50,28 @@
 <style>
 	.toast {
 		position: fixed;
-		right: var(--s5);
+		left: var(--s5);
 		bottom: var(--s5);
 		z-index: 20;
 		display: flex;
 		align-items: center;
 		gap: var(--s3);
-		min-width: 340px;
-		max-width: min(460px, calc(100vw - 2 * var(--s5)));
+		max-width: min(360px, calc(100vw - 2 * var(--s5)));
 		padding: var(--s3) var(--s4);
-		border: 1px solid var(--line);
-		border-radius: var(--radius);
-		background: var(--panel-2);
+		border-radius: 3px;
+		border-left: 4px solid var(--accent);
+		background: linear-gradient(180deg, var(--paper), var(--paper-2));
+		color: var(--paper-ink);
 		box-shadow: var(--shadow);
-		font-size: 14px;
+		font: 14px/1.4 var(--type);
+		transform: rotate(-0.6deg);
 		animation: rise 0.3s ease-out;
+	}
+	small {
+		color: var(--accent);
+		font-size: 11px;
+		letter-spacing: 0.12em;
+		text-transform: uppercase;
 	}
 	.body {
 		display: flex;
@@ -73,7 +82,7 @@
 	.bar {
 		height: 4px;
 		border-radius: 2px;
-		background: var(--line);
+		background: #d8cbb2;
 		overflow: hidden;
 	}
 	.bar i {
@@ -89,13 +98,13 @@
 	.spinner {
 		width: 16px;
 		height: 16px;
-		border: 2px solid var(--line);
+		border: 2px solid #d8cbb2;
 		border-top-color: var(--accent);
 		border-radius: 50%;
 		animation: spin 0.8s linear infinite;
 	}
 	.tick {
-		color: var(--ok);
+		color: #3f7f5a;
 		display: grid;
 	}
 	@keyframes spin {
@@ -114,7 +123,7 @@
 	@keyframes rise {
 		from {
 			opacity: 0;
-			transform: translateY(8px);
+			transform: rotate(-0.6deg) translateY(10px);
 		}
 	}
 </style>

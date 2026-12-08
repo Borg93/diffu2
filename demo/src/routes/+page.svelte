@@ -24,6 +24,9 @@
 	import LoadToast from '#lib/ui/LoadToast.svelte';
 	import PageView from '#lib/ui/PageView.svelte';
 	import Transcript from '#lib/ui/Transcript.svelte';
+	import RiksarkivetImport from '#lib/ui/RiksarkivetImport.svelte';
+	import { toAlto, toPageXml } from '#lib/export.ts';
+	import { locale, num, setLocale, t } from '#lib/i18n.svelte.ts';
 
 	const params = new URLSearchParams(location.search);
 	const env = import.meta.env as Record<string, string | undefined>;
@@ -77,6 +80,7 @@
 	let examples = $state<Example[]>([]);
 	let now = $state(Date.now());
 	let lastActivity = $state(Date.now());
+	let storage = $state<{ used: number; quota: number; persisted: boolean }>();
 	let copiedText = $state(false);
 	let abort: AbortController | undefined;
 	let loading: Promise<void> | undefined;
@@ -98,9 +102,26 @@
 	);
 	const wide = $derived(naturalWidth && naturalHeight ? naturalWidth / naturalHeight > 1.2 : false);
 	const step = $derived(client.state.phase === 'reading' ? client.state.step : undefined);
-	const scanning = $derived(
-		reading && (!tokens || step === 'vision' || step === 'prefill' || step === 'prepare'),
-	);
+	/** The worker is running the model on this page right now (not loading it, not waiting for it). */
+	const inferring = $derived(reading && client.state.phase === 'reading');
+	/** Motion follows the worker's real step: the sweep only while the vision encoder runs. */
+	const scanning = $derived(inferring && (step === 'vision' || step === 'prefill'));
+	/** A page is chosen but the model is still on its way: the page lies still and dimmed. */
+	const waitingForModel = $derived(reading && !inferring);
+	/** The loupe rests where the open block is being written, or on the last finished one. */
+	const focus = $derived.by(() => {
+		if (!inferring || !tokens) return undefined;
+		const last = blocks.at(-1);
+		if (!last) return undefined;
+		if (last.box) {
+			const [x1, y1, x2, y2] = boxToPixels(last.box, 1, 1);
+			return { x: (x1 + x2) / 2, y: (y1 + y2) / 2 };
+		}
+		if (!last.start) return undefined;
+		// About 50 characters to a line, 2.5 % of the page a line: an estimate, since only the corners are known.
+		const lines = Math.floor(last.text.length / 50);
+		return { x: Math.min(1, last.start[0] + 0.12), y: Math.min(1, last.start[1] + 0.012 + lines * 0.025) };
+	});
 	const newest = $derived.by(() => {
 		if (!reading) return undefined;
 		for (let i = blocks.length - 1; i >= 0; i--) if (blocks[i]!.box) return i;
@@ -121,17 +142,24 @@
 	/** The phase in words, for the line under the header. */
 	const phase = $derived.by(() => {
 		if (!reading) return '';
-		if (loadBusy || !loaded) return 'Waiting for the model to finish loading…';
-		if (!step || step === 'prepare') return 'Preparing the page…';
+		if (!inferring) {
+			const bytes = client.state.phase === 'loading' ? client.state.bytes : undefined;
+			if (bytes && client.state.step === 'download' && bytes.done < bytes.total)
+				return t('phase.waitingBytes', { done: mbNumber(bytes.done), total: mbNumber(bytes.total) });
+			return t('phase.waitingSetup');
+		}
+		if (!step || step === 'prepare') return t('phase.prepare');
 		if (step === 'vision' || step === 'prefill') {
 			// One long call with no inner progress: a clock, never a percentage.
-			const t = since(client.state.since);
-			return `Looking at the page… ${t} s${visionEstimate && step === 'vision' ? ` · usually about ${Math.round(visionEstimate)} s here` : ''}`;
+			const usual =
+				visionEstimate && step === 'vision' ? t('phase.visionUsual', { t: Math.round(visionEstimate) }) : '';
+			return t('phase.vision', { t: since(client.state.since) }) + usual;
 		}
-		return `Reading… ${words.toLocaleString('en')} ${words === 1 ? 'word' : 'words'}`;
+		return words === 1 ? t('phase.decodeOne') : t('phase.decode', { n: num(words) });
 	});
 	const colour = (cls: string | null) => `var(--cls-${cls === null ? 0 : classes.indexOf(cls) % 6})`;
 	const mb = (bytes: number) => `${Math.round(bytes / 1e6)} MB`;
+	const mbNumber = (bytes: number) => num(Math.round(bytes / 1e6));
 	const mib = (bytes: number) => `${Math.round(bytes / 2 ** 20)} MiB`;
 	const secs = (s: number) => (s < 10 ? `${s.toFixed(2)} s` : `${s.toFixed(1)} s`);
 
@@ -230,26 +258,48 @@
 		};
 	});
 
+	/** Ask the browser to keep this site's storage (the 1.4 GB model) from eviction; a second at most. */
+	async function persistStorage() {
+		if (!navigator.storage?.persist) return;
+		const asked = navigator.storage.persist().catch(() => false);
+		await Promise.race([asked, new Promise((resolve) => setTimeout(resolve, 1000))]);
+	}
+
+	async function measureStorage() {
+		const estimate = await navigator.storage?.estimate?.().catch(() => undefined);
+		const persisted = (await navigator.storage?.persisted?.().catch(() => false)) ?? false;
+		if (estimate?.quota != null) storage = { used: estimate.usage ?? 0, quota: estimate.quota, persisted };
+	}
+
+	$effect(() => {
+		if (detailsOpen) void measureStorage();
+	});
+	$effect(() => {
+		document.documentElement.lang = locale();
+	});
+
 	function load(): Promise<void> {
 		loadFailure = '';
 		appliedBackend = backend;
-		loading = client
-			.initialize({
-				modelBase: absolute(modelBase),
-				tokenizerBase: absolute(tokenizerBase),
-				ortBase: absolute('/ort/'),
-				pack,
-				backend,
-				cpuGraphs: [
-					...(visionOnCpu ? (['vision_encoder'] as Graph[]) : []),
-					...(embedOnCpu ? (['embed_tokens'] as Graph[]) : []),
-					...(decoderOnCpu ? (['decoder_model_merged'] as Graph[]) : []),
-				],
-				cache,
-				verbose,
-				bufferLimit: Number(params.get('bufferLimit') ?? 0),
-			})
-			.then(() => undefined)
+		loading = (cache ? persistStorage() : Promise.resolve())
+			.then(() =>
+				client.initialize({
+					modelBase: absolute(modelBase),
+					tokenizerBase: absolute(tokenizerBase),
+					ortBase: absolute('/ort/'),
+					pack,
+					backend,
+					cpuGraphs: [
+						...(visionOnCpu ? (['vision_encoder'] as Graph[]) : []),
+						...(embedOnCpu ? (['embed_tokens'] as Graph[]) : []),
+						...(decoderOnCpu ? (['decoder_model_merged'] as Graph[]) : []),
+					],
+					cache,
+					verbose,
+					bufferLimit: Number(params.get('bufferLimit') ?? 0),
+				}),
+			)
+			.then(() => void measureStorage())
 			.catch((e: Error) => {
 				if (e.name !== 'AbortError') loadFailure = e.message;
 			});
@@ -360,34 +410,46 @@
 		setTimeout(() => (copiedText = false), 1500);
 	}
 
-	function save(kind: 'txt' | 'json') {
+	function save(kind: 'txt' | 'json' | 'alto' | 'page') {
 		const base = file?.name.replace(/\.[^.]+$/, '') ?? 'page';
+		const exportPage = {
+			blocks,
+			width: size?.width ?? 0,
+			height: size?.height ?? 0,
+			fileName: file?.name ?? 'page',
+		};
 		const body =
-			kind === 'txt'
-				? plainText()
-				: JSON.stringify(
-						{
-							image: file?.name,
-							width: size?.width,
-							height: size?.height,
-							model: loaded?.pack,
-							blocks: blocks.map((b) => ({
-								class: b.cls,
-								bbox: b.box,
-								bbox_pixels: b.box && size ? boxToPixels(b.box, size.width, size.height) : null,
-								text: b.text,
-							})),
-							raw,
-						},
-						null,
-						1,
-					);
+			kind === 'alto'
+				? toAlto(exportPage)
+				: kind === 'page'
+					? toPageXml(exportPage)
+					: kind === 'txt'
+						? plainText()
+						: JSON.stringify(
+								{
+									image: file?.name,
+									width: size?.width,
+									height: size?.height,
+									model: loaded?.pack,
+									blocks: blocks.map((b) => ({
+										class: b.cls,
+										bbox: b.box,
+										bbox_pixels: b.box && size ? boxToPixels(b.box, size.width, size.height) : null,
+										text: b.text,
+									})),
+									raw,
+								},
+								null,
+								1,
+							);
 		const url = URL.createObjectURL(
-			new Blob([body], { type: kind === 'txt' ? 'text/plain' : 'application/json' }),
+			new Blob([body], {
+				type: kind === 'txt' ? 'text/plain' : kind === 'json' ? 'application/json' : 'application/xml',
+			}),
 		);
 		const a = document.createElement('a');
 		a.href = url;
-		a.download = `${base}.${kind}`;
+		a.download = kind === 'alto' || kind === 'page' ? `${base}_${kind}.xml` : `${base}.${kind}`;
 		a.click();
 		setTimeout(() => URL.revokeObjectURL(url), 1000);
 	}
@@ -400,6 +462,7 @@
 			.then(() => true)
 			.catch(() => false);
 		const left = await navigator.storage.estimate().catch(() => undefined);
+		void measureStorage();
 		return `${gone ? 'Removed.' : 'Nothing was kept.'}${left?.usage != null ? ` This site now keeps ${mb(left.usage)}.` : ''}`;
 	}
 </script>
@@ -416,33 +479,47 @@
 <div class="app">
 	<header>
 		<div>
-			<h1>Handwriting reader</h1>
-			<p>Reads a handwritten page in your browser, on your GPU. Nothing is uploaded.</p>
+			<h1>{t('app.title')}</h1>
+			<p>{t('app.lead')}</p>
 		</div>
-		<button class="btn quiet" onclick={() => (detailsOpen = true)} data-testid="details-button">
-			<Icon name="settings" /> Details
-		</button>
+		<div class="tools">
+			<button
+				class="btn quiet"
+				onclick={() => setLocale(locale() === 'sv' ? 'en' : 'sv')}
+				aria-label={t('app.languageLabel')}
+				lang={locale() === 'sv' ? 'en' : 'sv'}
+				data-testid="language">{t('app.language')}</button
+			>
+			<button class="btn quiet" onclick={() => (detailsOpen = true)} data-testid="details-button">
+				<Icon name="settings" />
+				{t('app.details')}
+			</button>
+		</div>
 	</header>
 
-	<div class="progress" class:active={reading} data-testid="state">
+	<div class="progress" class:active={inferring} data-testid="state">
 		<div class="line" aria-hidden="true"><i></i></div>
 		<div class="phase">
 			{#if reading}
 				<span>{phase}</span>
-				{#if stalled}<span class="quiet" data-testid="stalled"
-						>· no news for {stalled} s{step === 'vision' || step === 'prefill'
-							? ' (this step reports nothing until it ends)'
-							: ''}</span
-					>{/if}
+				{#if stalled}<span class="quiet" data-testid="stalled">{t('phase.stalled', { t: stalled })}{step === 'vision' || step === 'prefill'
+							? t('phase.stalledLong')
+							: ''}</span>{/if}
 				<button class="btn small" onclick={() => abort?.abort()} data-testid="stop">
-					<Icon name="stop" size={12} /> Stop
+					<Icon name="stop" size={12} />
+					{t('phase.stop')}
 				</button>
 			{:else if result}
 				<span class="done"
-					><Icon name="check" size={16} /> Done in {Math.round((result.preprocessSeconds + result.visionSeconds + result.decodeSeconds) * 10) / 10} s{result.finish === 'length'
-						? ' (stopped at the length limit)'
+					><Icon name="check" size={16} />
+					{t('phase.done', {
+						t: num(
+							Math.round((result.preprocessSeconds + result.visionSeconds + result.decodeSeconds) * 10) / 10,
+						),
+					})}{result.finish === 'length'
+						? t('phase.doneLength')
 						: result.finish === 'stopped'
-							? ' (stopped)'
+							? t('phase.doneStopped')
 							: ''}</span
 				>
 			{/if}
@@ -452,13 +529,9 @@
 	{#if (onCpu || software) && !bannerClosed}
 		<div class="banner" data-testid="slow">
 			<Icon name="alert" />
-			<span
-				>{software
-					? 'Only a software GPU is available in this browser'
-					: 'No GPU acceleration available in this browser'} — reading will take minutes.</span
-			>
-			<button class="link" onclick={() => (detailsOpen = true)}>Why?</button>
-			<button class="btn quiet small" aria-label="Dismiss" onclick={() => (bannerClosed = true)}
+			<span>{software ? t('banner.software') : t('banner.cpu')}{t('banner.minutes')}</span>
+			<button class="link" onclick={() => (detailsOpen = true)}>{t('banner.why')}</button>
+			<button class="btn quiet small" aria-label={t('banner.dismiss')} onclick={() => (bannerClosed = true)}
 				><Icon name="x" size={14} /></button
 			>
 		</div>
@@ -466,11 +539,12 @@
 
 	{#if loadFailure && !reading}
 		<div class="card error" data-testid="failure">
-			<strong>The model could not be loaded.</strong>
+			<strong>{t('fail.load')}</strong>
 			<pre>{loadFailure}</pre>
 			<div class="actions">
-				<button class="btn primary" onclick={load}><Icon name="refresh" size={16} /> Retry</button>
-				<button class="btn" onclick={() => (detailsOpen = true)}>Details</button>
+				<button class="btn primary" onclick={load}><Icon name="refresh" size={16} /> {t('fail.retry')}</button
+				>
+				<button class="btn" onclick={() => (detailsOpen = true)}>{t('app.details')}</button>
 			</div>
 		</div>
 	{/if}
@@ -479,6 +553,7 @@
 		<section class="left">
 			{#if !imageUrl}
 				<Dropzone onfile={start} />
+				<RiksarkivetImport onfile={start} />
 				<Examples {examples} onpick={pickExample} />
 			{:else if size}
 				<PageView
@@ -486,7 +561,9 @@
 					width={size.width}
 					height={size.height}
 					{blocks}
+					dimmed={waitingForModel}
 					{scanning}
+					{focus}
 					{newest}
 					bind:hovered
 					{colour}
@@ -495,7 +572,7 @@
 			{/if}
 			{#if imageUrl && classes.length}
 				<p class="caption">
-					The model marks one rectangle per block (its two corners and a class), not lines:
+					{t('legend')}
 					{#each classes as cls (cls)}<span class="chip" style="--c: {colour(cls)}">{cls}</span>{/each}
 				</p>
 			{/if}
@@ -503,36 +580,41 @@
 		<section class="right">
 			{#if wide && !reading}
 				<div class="card note">
-					This image is wider than tall; the model was trained on single pages.
+					{t('wide.note')}
 					<div class="actions">
-						<button class="btn" onclick={() => readHalf('left')}>Read the left half</button>
-						<button class="btn" onclick={() => readHalf('right')}>Read the right half</button>
+						<button class="btn" onclick={() => readHalf('left')}>{t('wide.left')}</button>
+						<button class="btn" onclick={() => readHalf('right')}>{t('wide.right')}</button>
 					</div>
 				</div>
 			{/if}
 			{#if failure}
 				<div class="card error" data-testid="failure">
-					<strong>{fitSide ? 'This page is too large for this GPU.' : 'Reading failed.'}</strong>
+					<strong>{fitSide ? t('fail.tooLarge') : t('fail.read')}</strong>
 					<pre>{failure}</pre>
 					<div class="actions">
 						{#if fitSide}
 							<button class="btn primary" onclick={readScaled} data-testid="read-scaled"
-								>Read it at {fitSide} px</button
+								>{t('fail.readAt', { px: fitSide })}</button
 							>
 						{:else}
 							<button class="btn primary" onclick={read} data-testid="retry"
-								><Icon name="refresh" size={16} /> Retry</button
+								><Icon name="refresh" size={16} /> {t('fail.retry')}</button
 							>
 						{/if}
-						<button class="btn" onclick={reset}>Choose another page</button>
+						<button class="btn" onclick={reset}>{t('fail.another')}</button>
 					</div>
 				</div>
 			{/if}
 			<Transcript
 				placeholder={!imageUrl}
 				{blocks}
-				waiting={reading && !tokens}
-				streaming={reading && !!tokens}
+				waiting={inferring && !tokens}
+				streaming={inferring && !!tokens}
+				stamp={result && !reading && result.finish === 'stop'
+					? t('done.stamp', {
+							t: num(Math.round(result.preprocessSeconds + result.visionSeconds + result.decodeSeconds)),
+						})
+					: undefined}
 				bind:hovered
 				{colour}
 				onselect={(i) => select(i, 'box')}
@@ -541,14 +623,17 @@
 				<div class="actions finished">
 					<button class="btn" onclick={copyText} data-testid="copy-text"
 						><Icon name={copiedText ? 'check' : 'copy'} size={16} />
-						{copiedText ? 'Copied' : 'Copy text'}</button
+						{copiedText ? t('done.copied') : t('done.copy')}</button
 					>
-					<button class="btn" onclick={() => save('txt')}><Icon name="download" size={16} /> .txt</button>
-					<button class="btn" onclick={() => save('json')}
-						><Icon name="download" size={16} /> JSON with boxes</button
-					>
+					<span class="downloads" role="group" aria-label={t('export.title')}>
+						<Icon name="download" size={16} />
+						<button class="btn" onclick={() => save('txt')}>.txt</button>
+						<button class="btn" onclick={() => save('json')} title={t('done.json')}>JSON</button>
+						<button class="btn" onclick={() => save('alto')} data-testid="save-alto">ALTO XML</button>
+						<button class="btn" onclick={() => save('page')} data-testid="save-page">PAGE XML</button>
+					</span>
 					<button class="btn primary" onclick={reset} data-testid="another"
-						><Icon name="image" size={16} /> Read another page</button
+						><Icon name="image" size={16} /> {t('done.another')}</button
 					>
 				</div>
 			{/if}
@@ -576,6 +661,7 @@
 	log={client.log}
 	onapply={load}
 	onclearcache={clearCache}
+	{storage}
 />
 
 <style>
@@ -596,9 +682,8 @@
 	}
 	h1 {
 		margin: 0;
-		font-size: 22px;
-		font-weight: 650;
-		letter-spacing: -0.01em;
+		font: 600 26px/1.2 var(--reading);
+		letter-spacing: 0.01em;
 	}
 	header p {
 		margin: 2px 0 0;
@@ -622,7 +707,7 @@
 		inset: 0 auto 0 0;
 		width: 30%;
 		background: linear-gradient(90deg, transparent, var(--accent), transparent);
-		animation: slide 1.8s ease-in-out infinite;
+		animation: slide 1.8s steps(54) infinite;
 	}
 	.phase {
 		display: flex;
@@ -732,6 +817,16 @@
 		display: flex;
 		flex-wrap: wrap;
 		gap: var(--s2);
+	}
+	.tools {
+		display: flex;
+		gap: var(--s2);
+	}
+	.downloads {
+		display: inline-flex;
+		align-items: center;
+		gap: var(--s1);
+		color: var(--muted);
 	}
 	.finished {
 		flex: none;

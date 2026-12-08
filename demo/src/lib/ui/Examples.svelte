@@ -3,27 +3,30 @@
 		file: string;
 		thumb: string;
 		caption: string;
+		caption_sv?: string;
 		id: string;
 	}
 </script>
 
 <script lang="ts">
+	import { locale, t } from '#lib/i18n.svelte.ts';
 	/** Example pages as thumbnails: one click (or Enter) reads one. */
 	let {
 		examples,
 		onpick,
 		compact = false,
 	}: { examples: Example[]; onpick: (example: Example) => void; compact?: boolean } = $props();
+	const caption = (e: Example) => (locale() === 'sv' && e.caption_sv) || e.caption;
 </script>
 
 {#if examples.length}
 	<section class="examples" class:compact data-testid="examples">
-		<h2>{compact ? 'Examples' : 'Or try one of these'}</h2>
+		<h2>{compact ? t('examples.compact') : t('examples.title')}</h2>
 		<div class="row">
 			{#each examples as example (example.file)}
-				<button onclick={() => onpick(example)} title={example.caption}>
+				<button onclick={() => onpick(example)} title={caption(example)}>
 					<img src="/examples/{example.thumb}" alt="" />
-					<span>{example.caption}</span>
+					<span>{caption(example)}</span>
 				</button>
 			{/each}
 		</div>
@@ -38,7 +41,9 @@
 	}
 	h2 {
 		margin: 0;
-		font: 500 13px/1.4 var(--font);
+		font: 600 12px/1.4 var(--type);
+		letter-spacing: 0.12em;
+		text-transform: uppercase;
 		color: var(--muted);
 	}
 	.row {
@@ -64,7 +69,7 @@
 	}
 	button:hover img,
 	button:focus-visible img {
-		transform: translateY(-2px);
+		transform: translateY(-3px) rotate(-0.4deg);
 		box-shadow:
 			0 0 0 2px var(--accent),
 			var(--shadow);
@@ -74,14 +79,14 @@
 		width: 100%;
 		object-fit: cover;
 		object-position: top;
-		border-radius: var(--radius-sm);
+		border-radius: 2px;
 		box-shadow: var(--shadow);
 		transition:
 			transform 0.2s,
 			box-shadow 0.2s;
 	}
 	span {
-		font: 13px/1.4 var(--font);
+		font: 14px/1.4 var(--reading);
 		color: var(--muted);
 	}
 	.compact button {

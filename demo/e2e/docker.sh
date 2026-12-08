@@ -11,6 +11,8 @@
 # e2e/browser.mjs refuses to launch anywhere else.
 # The compute processes on the GPUs are listed before and after, and must be the same.
 # OUT (default /mnt/scratch/gabriel/htr/onnx_1207/webtest) is mounted at /work: results, logs, screenshots.
+# NETWORK (default none) is the container's network; NETWORK=bridge only for the Riksarkivet check, which fetches
+# from oai-pmh.riksarkivet.se and lbiiif.riksarkivet.se.
 set -euo pipefail
 here="$(cd "$(dirname "$0")/.." && pwd)"
 IMAGE="${IMAGE:-mcr.microsoft.com/playwright:v1.65.2-noble}"   # the tag of the installed playwright-core
@@ -25,7 +27,7 @@ gpu_apps() { timeout 10 nvidia-smi --query-compute-apps=pid,used_memory --format
 before="$(gpu_apps)"
 status=0
 docker run --rm --name htr-webtest --runtime runc -e NVIDIA_VISIBLE_DEVICES=void \
-  --network none --cpus "${CPUS:-8}" --cpu-shares 256 --memory "${MEMORY:-48g}" --shm-size 4g \
+  --network "${NETWORK:-none}" --cpus "${CPUS:-8}" --cpu-shares 256 --memory "${MEMORY:-48g}" --shm-size 4g \
   --user "$(id -u):$(id -g)" -e HOME=/tmp/home -e OUT_DIR=/work -e HTR_PACKS=/packs -e HTR_MODEL=/model \
   -e WEBGPU_FLAGS -e CHANNEL \
   -v "$here":/app:ro -v "$PACKS":/packs:ro \

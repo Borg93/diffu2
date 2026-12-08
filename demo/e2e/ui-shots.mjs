@@ -1,4 +1,4 @@
-// Screenshots of the page at 1440 x 900: empty, mid-read (boxes and streaming text), finished, Details open.
+// Screenshots of the page at 1440 x 900: empty, a page chosen while the model loads, the vision step, mid-read (boxes and streaming text), finished, Details open.
 //
 //   e2e/docker.sh ui-shots.mjs [example=2] [side=1024] [pack=fp16] [backend=auto] [prefix=ui]
 import path from 'node:path';
@@ -21,15 +21,34 @@ try {
 	echo(page);
 	await page.goto(`${BASE}/?${query}`);
 	await page.waitForSelector('[data-testid=examples] button', { timeout: 30000 });
-	await page.waitForTimeout(1500);
+	await page.waitForTimeout(800);
 	await shot(page, '1_empty');
-	await page.waitForFunction(() => globalThis.__htr?.loaded || globalThis.__htr?.failure, null, {
-		timeout: 600000,
-	});
+	// A page chosen while the model is still loading: the page lies still and dimmed, the wait is in words.
 	await page
 		.locator('[data-testid=examples] button')
 		.nth(Number(args.example ?? 2))
 		.click();
+	await page
+		.waitForFunction(() => globalThis.__htr.reading && globalThis.__htr.state.phase === 'loading', null, {
+			timeout: 20000,
+			polling: 100,
+		})
+		.then(() => page.waitForTimeout(600))
+		.then(() => shot(page, '0_loading'))
+		.catch(() => console.log('the model finished loading before a page was chosen'));
+	// The vision encoder at work: the lamp sweep and the glyph marks.
+	await page
+		.waitForFunction(
+			() => globalThis.__htr.state.phase === 'reading' && globalThis.__htr.state.step === 'vision',
+			null,
+			{
+				timeout: 900000,
+				polling: 200,
+			},
+		)
+		.then(() => page.waitForTimeout(1200))
+		.then(() => shot(page, '2a_vision'))
+		.catch(() => console.log('no vision moment seen'));
 	// Mid-read: at least one box drawn while the text is still being written.
 	await page
 		.waitForFunction(

@@ -21,22 +21,50 @@ bun scripts/serve.mjs                    # on the server; PORT=... to change the
 ssh -L 8765:127.0.0.1:8765 <server>      # on your laptop
 ```
 
-Open `http://localhost:8765` in Chrome (or Edge). The model starts loading as the page opens (a toast at the
-bottom right: download MB of MB and MB/s, then "Preparing the model…" while the sessions are made and warmed up).
-One layout for every state: the page on the left, the text on the right. Before a page is chosen, the left column
-holds a dropzone and three example pages; click one, or drop or choose an image, and it is read at once (after the
-load, if that is still going).
+Open `http://localhost:8765` in Chrome (or Edge). The look is an archive reading room: a dark desk, the page under
+a warm lamp, the transcription on paper. The model starts loading as the page opens; a call slip at the bottom
+left shows the real download (MB of MB, MB/s), then "The archivist is taking a seat…" while the sessions are made
+and warmed up. One layout for every state: the page on the left, the text on the right. Before a page is chosen,
+the left column holds a dropzone, a "From Riksarkivet" field and three example pages; click one, or drop or choose
+an image, and it is read at once (after the load, if that is still going).
 
-- While the vision encoder looks at the page (one long call with no progress inside) a light band sweeps down it
-  and the line under the header shows a clock and, after a first page, the usual time; no made-up percentage.
-  While the text is written it streams with a caret, the newest word flickers through look-alike letters for at
-  most 110 ms, each finished block gets a thin rectangle drawn as a stroke (the newest one pulses), and the text
-  column follows the writing. With `prefers-reduced-motion` there is no sweep or flicker.
+Every motion follows the worker's real phase, not "an image is chosen":
+
+- Model still loading with a page chosen: the page lies still and dimmed, the line under the header says "Waiting
+  for the model · 412 of 1,410 MB", the paper stays empty.
+- Vision encoder running (one long call with no progress inside): a lamp band sweeps down the page, faint
+  glyph-like strokes shimmer over its line areas (found from the image's own row darkness, not from the model),
+  faint lines wait on the paper, and the header line shows a clock and, after a first page, the usual time; no
+  made-up percentage.
+- Tokens coming: the text streams with a caret, the newest word flickers through look-alike letters (110 ms, at
+  most 150), a block that finishes settles once from look-alike letters to its text, each finished block gets an
+  ink-stroke rectangle (the newest one breathes), and a loupe rests on the block being written (its top-left corner
+  plus about 2.5 % of the page per 50 characters: an estimate, since the model gives only corners). The lens may
+  hang over the page's edge but stays whole inside the column.
+- Done: a "Transcribed · N s" stamp on the paper.
+- Motion is stepped to at most 30 changes a second; with `prefers-reduced-motion` there is no sweep, shimmer,
+  flicker, ink animation or loupe glide.
 - The model gives one rectangle per block (top-left and bottom-right corners and a class), not polygons, not
   lines. Hovering or clicking a block links its text and its rectangle.
-- When done: "Done in N s", Copy text, .txt, JSON with boxes, Read another page. Errors show in a
-  card with Retry; a page too large for the GPU's buffers offers to read it scaled down. After 30 s without news
-  the line under the header says so and in which step; Stop cancels a read.
+- When done: Copy text; download as .txt, JSON (with boxes), ALTO XML 4.4 or PAGE XML 2019; Read another page.
+  In ALTO each block is a TextBlock with its box and its class (as a tag), each line of its text a TextLine
+  without coordinates, each word a String; in PAGE each block is a TextRegion with its box, its class
+  (`custom="structure {type:…}"`) and its text as the region's TextEquiv (PAGE's TextLine needs coordinates,
+  which the model does not give). Errors show in a card with Retry; a page too large for the GPU's buffers offers
+  to read it scaled down. After 30 s without news the line under the header says so and in which step; Stop
+  cancels a read.
+- From Riksarkivet: paste an image id (`R0001203`, `R0001203_00012`), a bildvisning link or a IIIF link and the
+  volume's IIIF manifest lists its pages as thumbnails (or the named page opens at once); the chosen page is fetched
+  at about 2048 px on its long side (`/full/!2048,2048/0/default.jpg`), not the full scan. A reference code (e.g.
+  `SE/RA/310187/1`) is looked up through OAI-PMH first, straight from the browser: `oai-pmh.riksarkivet.se` did
+  not answer from this server's network (its DNS gives a private address), so that path gives up after 20 s with
+  an error naming the host and pointing to image ids and links. `lbiiif.riksarkivet.se` sends CORS headers;
+  `scripts/serve.mjs` also has `/ra-proxy/<host>/…` for the image server only as a fallback (`RA_PROXY=0` turns it
+  off). Ported from AI-Riksarkivet/ra-atr (Apache-2.0), like the exports, the storage request and the language
+  switch.
+- Swedish or English (switch top right); Swedish by default when the browser asks for it, the choice kept.
+- Before the model is kept in the browser, the page asks for persistent storage (`navigator.storage.persist()`),
+  so the browser does not evict the 1.4 GB; Details shows the storage used and allowed and whether it is kept.
 - A page wider than 1.2 x its height gets a note (the model was trained on single pages) and "left half / right
   half" buttons.
 - Details (top right): model version, CPU or GPU, page size (as it is, or 1536 / 1280 px: faster, accuracy not
@@ -70,7 +98,8 @@ CUDA_VISIBLE_DEVICES="" /mnt/scratch/gabriel/envs/onnx_parse/bin/python test/ref
 bun run test:node -- --ref /mnt/scratch/gabriel/htr/onnx_1207/webtest/ref   # step A: Node, no browser
 e2e/step_b.sh [check ...]                 # step B: token ids in headless Chromium, in a container without GPU
 e2e/docker.sh status-watch.mjs pack=fp16 example=0 side=1280 reload=1   # the status line over time, the cache
-e2e/docker.sh ui-shots.mjs example=2 side=1024   # four screenshots: empty, reading, done, Details
+e2e/docker.sh ui-shots.mjs example=2 side=1024   # empty, loading with a page, vision, reading, done, Details
+NETWORK=bridge e2e/docker.sh ra-check.mjs       # Swedish UI, a Riksarkivet volume, a read, ALTO/PAGE exports
 ```
 
 `test/reference.py` writes the Python ONNX runner's tensors and token ids; the others compare against them. The

@@ -1,6 +1,7 @@
 <script lang="ts">
 	/** Everything technical, closed by default: model and backend, page size, adapter facts, timings, the cache. */
 	import { PACKS, type BackendChoice, type InitializeResult, type PackName } from '#lib/reader/types.ts';
+	import { num, t } from '#lib/i18n.svelte.ts';
 	import Icon from './Icon.svelte';
 
 	let {
@@ -21,6 +22,7 @@
 		log,
 		onapply,
 		onclearcache,
+		storage,
 	}: {
 		open: boolean;
 		pack: PackName;
@@ -49,6 +51,8 @@
 		log: string[];
 		onapply: () => void;
 		onclearcache: () => Promise<string>;
+		/** navigator.storage: bytes used and allowed for this site, and whether it is kept from eviction. */
+		storage?: { used: number; quota: number; persisted: boolean } | undefined;
 	} = $props();
 
 	let copied = $state(false);
@@ -59,6 +63,8 @@
 		decoder_model_merged: 'Decoder',
 	};
 	const mib = (n: number) => `${Math.round(n / 2 ** 20).toLocaleString('en')} MiB`;
+	const gib = (n: number) =>
+		n >= 1e9 ? `${num(Math.round(n / 1e8) / 10)} GB` : `${num(Math.round(n / 1e6))} MB`;
 	const gb = (bytes: readonly number[]) => `${(bytes.reduce((a, b) => a + b, 0) / 1e9).toFixed(1)} GB`;
 	const stale = $derived(loaded !== undefined && (loaded.pack !== pack || appliedBackend !== backend));
 
@@ -72,17 +78,17 @@
 <svelte:window onkeydown={(e) => open && e.key === 'Escape' && (open = false)} />
 
 {#if open}
-	<button class="scrim" aria-label="Close details" onclick={() => (open = false)}></button>
-	<aside class="drawer" aria-label="Details" data-testid="details">
+	<button class="scrim" aria-label={t('details.close')} onclick={() => (open = false)}></button>
+	<aside class="drawer" aria-label={t('details.title')} data-testid="details">
 		<header>
-			<h2>Details</h2>
+			<h2>{t('details.title')}</h2>
 			<button class="btn quiet" onclick={() => (open = false)} aria-label="Close"><Icon name="x" /></button>
 		</header>
 
 		<section>
-			<h3>Model</h3>
+			<h3>{t('d.model')}</h3>
 			<label>
-				Version
+				{t('d.version')}
 				<select bind:value={pack} disabled={busy} data-testid="pack">
 					{#each PACKS as p (p.name)}
 						<option value={p.name}>{p.title} ({gb(p.bytes)})</option>
@@ -91,7 +97,7 @@
 			</label>
 			<p class="note">{PACKS.find((p) => p.name === pack)?.note}</p>
 			<label>
-				Runs on
+				{t('d.runsOn')}
 				<select bind:value={backend} disabled={busy} data-testid="backend">
 					<option value="auto">Automatic (the GPU when there is one)</option>
 					<option value="webgpu">GPU (WebGPU)</option>
@@ -100,7 +106,7 @@
 				</select>
 			</label>
 			<details>
-				<summary>Parts on the CPU</summary>
+				<summary>{t('d.partsCpu')}</summary>
 				<label class="check"
 					><input type="checkbox" bind:checked={visionOnCpu} disabled={busy} /> Vision encoder</label
 				>
@@ -113,14 +119,14 @@
 			</details>
 			<button class="btn" class:primary={stale} onclick={onapply} disabled={busy} data-testid="load">
 				<Icon name="refresh" size={16} />
-				{stale ? 'Load this version' : 'Reload the model'}
+				{stale ? t('d.loadThis') : t('d.reload')}
 			</button>
 		</section>
 
 		<section>
-			<h3>Reading</h3>
+			<h3>{t('d.reading')}</h3>
 			<label>
-				Page size
+				{t('d.pageSize')}
 				<select bind:value={maxSide} disabled={busy} data-testid="side">
 					<option value={0}>As it is (as trained, up to 2048 px)</option>
 					<option value={1536}>1536 px, faster (accuracy not measured)</option>
@@ -129,13 +135,13 @@
 				</select>
 			</label>
 			<label>
-				Most new tokens
+				{t('d.maxTokens')}
 				<input type="number" min="1" max="9000" bind:value={maxNewTokens} disabled={busy} />
 			</label>
 		</section>
 
 		<section>
-			<h3>This browser</h3>
+			<h3>{t('d.browser')}</h3>
 			<dl>
 				<dt>GPU adapter</dt>
 				<dd>
@@ -169,6 +175,13 @@
 							: '–'}
 					<small>maxStorageBufferBindingSize</small>
 				</dd>
+				<dt>{t('details.storage')}</dt>
+				<dd data-testid="storage">
+					{#if storage}
+						{t('details.storageUse', { used: gib(storage.used), quota: gib(storage.quota) })}
+						<small>{storage.persisted ? t('details.persisted') : t('details.notPersisted')}</small>
+					{:else}–{/if}
+				</dd>
 				{#if loaded}
 					{#each loaded.sessions as s (s.graph)}
 						<dt>{GRAPH_NAMES[s.graph]}</dt>
@@ -176,15 +189,14 @@
 					{/each}
 				{/if}
 			</dl>
-			<label class="check"
-				><input type="checkbox" bind:checked={cache} disabled={busy} /> Keep the model in this browser</label
+			<label class="check"><input type="checkbox" bind:checked={cache} disabled={busy} /> {t('d.keep')}</label
 			>
 			<p class="row">
 				<button
 					class="btn"
 					disabled={busy}
 					data-testid="clear-cache"
-					onclick={async () => (cacheNote = await onclearcache())}>Clear cached model</button
+					onclick={async () => (cacheNote = await onclearcache())}>{t('d.clear')}</button
 				>
 				<small>{cacheNote}</small>
 			</p>
@@ -193,9 +205,9 @@
 		{#if timings}
 			<section>
 				<h3>
-					Timings
+					{t('d.timings')}
 					<button class="btn" onclick={copy} data-testid="copy-timings">
-						<Icon name={copied ? 'check' : 'copy'} size={14} />{copied ? 'Copied' : 'Copy'}
+						<Icon name={copied ? 'check' : 'copy'} size={14} />{copied ? t('done.copied') : t('d.copy')}
 					</button>
 				</h3>
 				<pre data-testid="timings">{timings}</pre>
@@ -203,7 +215,7 @@
 		{/if}
 		{#if log.length}
 			<details>
-				<summary>Runtime log ({log.length} lines)</summary>
+				<summary>{t('d.log', { n: log.length })}</summary>
 				<pre>{log.slice(-400).join('\n')}</pre>
 			</details>
 		{/if}

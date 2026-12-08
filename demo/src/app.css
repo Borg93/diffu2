@@ -1,25 +1,33 @@
 /* Colours, sizes and type are tokens here; components use only the tokens. */
 :root {
 	color-scheme: dark;
-	--bg: #12161c;
-	--panel: #1a2029;
-	--panel-2: #212936;
-	--line: #303a49;
-	--ink: #eef1f5;
-	--muted: #a7b0bc;
-	--faint: #737e8c;
-	--accent: #f2c14e;
-	--accent-ink: #1c1503;
-	--ok: #6fd3a0;
-	--warn: #f2a65a;
-	--danger: #ff7a6b;
-	/* One hue a block class; boxes and their text share it. */
-	--cls-0: #f2c14e;
-	--cls-1: #5fb3d9;
-	--cls-2: #c58af9;
-	--cls-3: #6fd3a0;
-	--cls-4: #ff8f6b;
-	--cls-5: #e58fb7;
+	/* An archive reading room: a dark wooden desk, a warm lamp, paper, archival red ink. */
+	--bg: #17100b;
+	--wood-1: #1d140d;
+	--wood-2: #23180f;
+	--lamp: rgb(255 214 150 / 0.16);
+	--panel: #241a12;
+	--panel-2: #2e2218;
+	--line: #4a3a2b;
+	--ink: #f1e7d6;
+	--muted: #c9b9a1;
+	--faint: #94846e;
+	--accent: #c8463b;
+	--accent-ink: #fff6ee;
+	--paper: #f4ecdc;
+	--paper-2: #ebe0cb;
+	--paper-ink: #2b2118;
+	--paper-faint: #75654f;
+	--ok: #9fcf8f;
+	--warn: #e9a95a;
+	--danger: #ff8a7a;
+	/* One ink a block class: archival red first, then other inks. */
+	--cls-0: #c8463b;
+	--cls-1: #3a6ea5;
+	--cls-2: #7d4fa0;
+	--cls-3: #3f7f5a;
+	--cls-4: #b0701f;
+	--cls-5: #a0456e;
 	--s1: 4px;
 	--s2: 8px;
 	--s3: 12px;
@@ -29,9 +37,10 @@
 	--radius: 12px;
 	--radius-sm: 8px;
 	--font: system-ui, 'Segoe UI', Roboto, 'Helvetica Neue', sans-serif;
-	--reading: 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, 'Times New Roman', serif;
+	--reading: 'Iowan Old Style', 'Palatino Linotype', Palatino, 'Book Antiqua', Georgia, serif;
+	--type: 'American Typewriter', 'Courier Prime', 'Courier New', ui-monospace, monospace;
 	--mono: ui-monospace, 'SFMono-Regular', 'JetBrains Mono', Menlo, monospace;
-	--shadow: 0 10px 30px rgb(0 0 0 / 0.35);
+	--shadow: 0 14px 40px rgb(0 0 0 / 0.55);
 }
 
 *,
@@ -48,8 +57,20 @@ body {
 	font: 16px/1.5 var(--font);
 }
 
+/* The desk: wood grain under a lamp that lights the middle and lets the edges fall into shadow. */
 body {
-	background: var(--bg);
+	background:
+		radial-gradient(ellipse 70% 55% at 50% 0%, var(--lamp), transparent 70%),
+		radial-gradient(ellipse 120% 90% at 50% 40%, transparent 55%, rgb(0 0 0 / 0.55) 100%),
+		repeating-linear-gradient(
+			92deg,
+			var(--wood-1) 0 7px,
+			var(--wood-2) 7px 9px,
+			var(--wood-1) 9px 19px,
+			#1a110b 19px 22px
+		),
+		var(--bg);
+	background-attachment: fixed;
 }
 
 button,

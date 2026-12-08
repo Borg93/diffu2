@@ -7,7 +7,8 @@
   "width": 1345,
   "height": 2048,
   "cer_fp16": 0.0068,
-  "tokens_fp16": 84
+  "tokens_fp16": 84,
+  "caption_sv": "En kort namnlista, Politikollegiet (Stockholm); snabb att läsa"
  },
  {
   "file": "ce905200a442_left.jpg",
@@ -17,7 +18,8 @@
   "width": 1655,
   "height": 2048,
   "cer_fp16": 0.0024,
-  "tokens_fp16": 206
+  "tokens_fp16": 206,
+  "caption_sv": "En brevsida, Bergskollegium"
  },
  {
   "file": "90b851b53ba4.jpg",
@@ -27,6 +29,7 @@
   "width": 1225,
   "height": 2048,
   "cer_fp16": 0.0015,
-  "tokens_fp16": 593
+  "tokens_fp16": 593,
+  "caption_sv": "En hel sida med en randanteckning, finska domstolsprotokoll"
  }
 ]

@@ -5,6 +5,8 @@
 //   /                 build/ (SvelteKit's static output; unknown paths get 200.html)
 //   /packs/<pack>/<graph>.onnx[_data]   HTR_PACKS/<pack>/..., symbolic links followed
 //   /model/<file>     tokenizer.json, tokenizer_config.json from HTR_MODEL
+//   /ra-proxy/<host>/<path>   GET forwarded to Riksarkivet, for browsers the host's CORS headers do not admit;
+//                     only oai-pmh.riksarkivet.se and lbiiif.riksarkivet.se, no redirects followed (RA_PROXY=0: off)
 //
 // Bound to 127.0.0.1 only. Range requests are answered (a browser resumes or caches large files with them), and
 // every response carries the COOP/COEP headers that make the page cross-origin isolated, which the ONNX
@@ -23,6 +25,35 @@ const HOST = '127.0.0.1';
 const PACK_NAMES = new Set(['fp32_web', 'fp16', 'fp16_g4', 'q8', 'q4', 'q8v', 'int8dyn']);
 const PACK_FILE = /^(vision_encoder|embed_tokens|decoder_model_merged)\.onnx(_data)?$/;
 const MODEL_FILES = new Set(['tokenizer.json', 'tokenizer_config.json']);
+const RA_HOSTS = new Set(['oai-pmh.riksarkivet.se', 'lbiiif.riksarkivet.se']);
+const RA_PROXY = process.env.RA_PROXY !== '0';
+const RA_LIMIT = 64 * 2 ** 20;
+
+/** Forward a GET to one of RA_HOSTS and stream the answer back, at most RA_LIMIT bytes. */
+async function proxy(request, response, pathname, search, headers) {
+	const [, , host, ...rest] = pathname.split('/');
+	if (!RA_PROXY || !RA_HOSTS.has(host) || request.method !== 'GET') {
+		response.writeHead(404, { ...headers, 'Content-Type': 'text/plain; charset=utf-8' });
+		return response.end('Not found\n');
+	}
+	const target = new URL(`https://${host}/${rest.map(encodeURIComponent).join('/')}${search}`);
+	try {
+		const upstream = await fetch(target, { redirect: 'error', signal: AbortSignal.timeout(60000) });
+		const type = upstream.headers.get('content-type') ?? 'application/octet-stream';
+		response.writeHead(upstream.status, { ...headers, 'Content-Type': type });
+		let sent = 0;
+		for await (const chunk of upstream.body ?? []) {
+			sent += chunk.length;
+			if (sent > RA_LIMIT) return response.destroy();
+			response.write(chunk);
+		}
+		response.end();
+	} catch (error) {
+		if (response.headersSent) return response.destroy();
+		response.writeHead(502, { ...headers, 'Content-Type': 'text/plain; charset=utf-8' });
+		response.end(`${host}: ${error.cause?.code ?? error.name}\n`);
+	}
+}
 const TYPES = {
 	'.html': 'text/html; charset=utf-8',
 	'.js': 'text/javascript; charset=utf-8',
@@ -70,11 +101,15 @@ const server = http.createServer((request, response) => {
 	};
 	if (request.method !== 'GET' && request.method !== 'HEAD') return end(405, 'Method not allowed\n');
 	let pathname;
+	let search;
 	try {
-		pathname = decodeURIComponent(new URL(request.url, `http://${HOST}`).pathname);
+		const url = new URL(request.url, `http://${HOST}`);
+		pathname = decodeURIComponent(url.pathname);
+		search = url.search;
 	} catch {
 		return end(400, 'Bad request\n');
 	}
+	if (pathname.startsWith('/ra-proxy/')) return void proxy(request, response, pathname, search, headers);
 	const file = resolve(pathname);
 	let stat;
 	try {

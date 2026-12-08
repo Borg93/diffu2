@@ -1,5 +1,6 @@
 <script lang="ts">
 	/** The empty state: one large target to drop a page on, or to click (or Enter) to choose one. */
+	import { t } from '#lib/i18n.svelte.ts';
 	import Icon from './Icon.svelte';
 
 	let { onfile }: { onfile: (file: File) => void } = $props();
@@ -16,7 +17,7 @@
 	class:over
 	role="button"
 	tabindex="0"
-	aria-label="Choose a page image"
+	aria-label={t('drop.label')}
 	onclick={() => input?.click()}
 	onkeydown={(e) => {
 		if (e.key === 'Enter' || e.key === ' ') {
@@ -36,8 +37,8 @@
 	}}
 >
 	<span class="badge"><Icon name="upload" size={28} /></span>
-	<strong>Drop a page image, or click to choose</strong>
-	<span class="formats">JPEG, PNG or WebP · one page at a time</span>
+	<strong>{t('drop.title')}</strong>
+	<span class="formats">{t('drop.formats')}</span>
 	<input
 		bind:this={input}
 		type="file"
@@ -61,9 +62,9 @@
 		height: 170px;
 		flex: none;
 		padding: var(--s4);
-		border: 2px dashed var(--line);
+		border: 2px dashed color-mix(in srgb, var(--paper) 35%, transparent);
 		border-radius: var(--radius);
-		background: var(--panel);
+		background: rgb(20 12 6 / 0.45);
 		color: var(--muted);
 		text-align: center;
 		cursor: pointer;
@@ -74,7 +75,7 @@
 	.zone:hover,
 	.zone.over {
 		border-color: var(--accent);
-		background: color-mix(in srgb, var(--accent) 6%, var(--panel));
+		background: rgb(60 30 20 / 0.45);
 	}
 	.badge {
 		display: grid;
