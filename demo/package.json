@@ -1,0 +1,45 @@
+{
+	"name": "htr-reader-web",
+	"version": "0.0.1",
+	"private": true,
+	"type": "module",
+	"imports": {
+		"#lib/*": "./src/lib/*"
+	},
+	"scripts": {
+		"dev": "vite dev",
+		"build": "PATH=/usr/bin:/usr/local/bin:$PATH vite build",
+		"preview": "vite preview",
+		"predev": "bun scripts/copy_ort.mjs",
+		"prebuild": "bun scripts/copy_ort.mjs",
+		"prepare": "svelte-kit sync || echo \"\"",
+		"serve": "bun scripts/serve.mjs",
+		"check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
+		"lint": "bun scripts/files.mjs 'ts|mjs|js|svelte' | xargs oxlint",
+		"fmt": "rsvelte-fmt . && bun scripts/files.mjs | xargs oxfmt",
+		"fmt:check": "rsvelte-fmt --check . && bun scripts/files.mjs | xargs oxfmt --check",
+		"test:node": "bun test/step_a.ts"
+	},
+	"dependencies": {
+		"@huggingface/tokenizers": "0.2.0",
+		"onnxruntime-web": "1.31.1"
+	},
+	"devDependencies": {
+		"@rsvelte/fmt": "^0.7.27",
+		"@rsvelte/oxlint-plugin": "^0.2.6",
+		"@sveltejs/adapter-static": "^4.0.1",
+		"@sveltejs/kit": "3.4.1",
+		"@sveltejs/vite-plugin-svelte": "7.3.2",
+		"@webgpu/types": "^0.1.74",
+		"onnxruntime-common": "1.31.1",
+		"onnxruntime-node": "1.31.1",
+		"oxfmt": "0.80.0",
+		"oxlint": "1.95.0",
+		"playwright-core": "1.65.2",
+		"svelte": "5.59.2",
+		"svelte-check": "^4.7.8",
+		"typescript": "^6.0.2",
+		"vite": "8.4.0"
+	},
+	"packageManager": "bun@1.3.13"
+}

@@ -1,0 +1,32 @@
+[
+ {
+  "file": "a56f062e0f7d_right.jpg",
+  "thumb": "a56f062e0f7d_right.thumb.jpg",
+  "caption": "A short list of names, Politikollegiet (Stockholm); quick to read",
+  "id": "a56f062e0f7d_right",
+  "width": 1345,
+  "height": 2048,
+  "cer_fp16": 0.0068,
+  "tokens_fp16": 84
+ },
+ {
+  "file": "ce905200a442_left.jpg",
+  "thumb": "ce905200a442_left.thumb.jpg",
+  "caption": "A letter page, Bergskollegium",
+  "id": "ce905200a442_left",
+  "width": 1655,
+  "height": 2048,
+  "cer_fp16": 0.0024,
+  "tokens_fp16": 206
+ },
+ {
+  "file": "90b851b53ba4.jpg",
+  "thumb": "90b851b53ba4.thumb.jpg",
+  "caption": "A full page with a margin note, Finnish court records",
+  "id": "90b851b53ba4",
+  "width": 1225,
+  "height": 2048,
+  "cer_fp16": 0.0015,
+  "tokens_fp16": 593
+ }
+]

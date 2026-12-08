@@ -1,0 +1,8 @@
+{
+	"$schema": "./node_modules/oxfmt/configuration_schema.json",
+	"printWidth": 110,
+	"useTabs": true,
+	"singleQuote": true,
+	"trailingComma": "all",
+	"ignorePatterns": ["**/.svelte-kit/**", "**/build/**", "**/static/**"]
+}

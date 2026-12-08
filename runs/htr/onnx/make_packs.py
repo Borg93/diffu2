@@ -16,6 +16,7 @@ onnxruntime follows such links, the onnx package refuses them (and hard links), 
             DynamicQuantizeLinear: CPU operators)
   q8v       vision MatMulNBits 8-bit, decoder and token table as q8
   q4v       vision MatMulNBits 4-bit only (for the cosine check; decoder and token table as q4)
+  fp16_g4   as fp16, with the vision graph of an export with --attention-heads-per-step 4 (--source)
 
 In the MatMulNBits packs only weight matrices change; biases, LayerNorms and all arithmetic stay float32.
 """
@@ -93,7 +94,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--source", required=True, type=Path)
     parser.add_argument("--root", required=True, type=Path)
-    parser.add_argument("--pack", required=True, choices=("fp16", "q8", "q4", "int8dyn", "q8v", "q4v"))
+    parser.add_argument("--pack", required=True, choices=("fp16", "q8", "q4", "int8dyn", "q8v", "q4v", "fp16_g4"))
     args = parser.parse_args()
     pack = args.root / args.pack
     pack.mkdir(exist_ok=True)
@@ -102,6 +103,12 @@ def main() -> None:
         for graph in (vision, embed, decoder):
             if not (pack / graph.name).is_file():
                 to_fp16(graph, pack / graph.name)
+        return
+    if args.pack == "fp16_g4":
+        # --source: an export with --attention-heads-per-step 4; only its vision graph is new, the rest is fp16's.
+        to_fp16(vision, pack / vision.name)
+        link(pack, "embed_tokens", args.root / "fp16")
+        link(pack, "decoder_model_merged", args.root / "fp16")
         return
     if args.pack in ("q8", "q4", "int8dyn"):
         link(pack, "vision_encoder", args.root / "fp16")

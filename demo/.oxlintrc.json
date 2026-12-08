@@ -1,0 +1,38 @@
+{
+	"$schema": "./node_modules/oxlint/configuration_schema.json",
+	"plugins": ["typescript"],
+	"jsPlugins": ["@rsvelte/oxlint-plugin"],
+	"extends": ["./node_modules/@rsvelte/oxlint-plugin/recommended.json"],
+	"categories": {
+		"correctness": "error"
+	},
+	"rules": {
+		"typescript/no-explicit-any": "error",
+		"no-unused-vars": [
+			"error",
+			{ "argsIgnorePattern": "^_", "varsIgnorePattern": "^_", "caughtErrorsIgnorePattern": "^_" }
+		],
+		"svelte/require-each-key": "error",
+		"svelte/no-reactive-reassign": "error",
+		// Geometry known only at runtime (a box's place on the page) is an inline style.
+		"svelte/no-inline-styles": "off",
+		"svelte/require-optimized-style-attribute": "off",
+		"svelte/no-at-const-tags": "off",
+		"svelte/block-lang": "off",
+		"svelte/prefer-svelte-reactivity": "off",
+		"svelte/consistent-selector-style": "off",
+		// One route, no in-app links.
+		"svelte/no-navigation-without-resolve": "off"
+	},
+	"overrides": [
+		{
+			"files": ["**/*.svelte", "**/*.svelte.ts"],
+			"rules": {
+				// oxlint reads the <script> block, not the markup: a `bind:this` ref looks unassigned.
+				"no-unassigned-vars": "off",
+				"no-unused-expressions": "off"
+			}
+		}
+	],
+	"ignorePatterns": ["**/.svelte-kit/**", "**/build/**", "**/static/**", "node_modules/**"]
+}

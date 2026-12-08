@@ -133,18 +133,39 @@ class VisionEncoderWeb(VisionEncoder):
         by_row = torch.matmul(pos_wy, grid).reshape(pos_wy.shape[0], SOURCE_GRID, 1152)
         return torch.matmul(pos_wx, by_row).reshape(1, pos_wy.shape[0] * pos_wx.shape[0], 1152)
 
-    @staticmethod
-    def attend(attn: nn.Module, hidden: torch.Tensor) -> torch.Tensor:
-        """timm Attention.forward (no q/k norm, no dropout here), head by head."""
+    def __init__(self, encoder: nn.Module, heads_per_step: int = 1) -> None:
+        super().__init__(encoder)
+        self.heads_per_step = heads_per_step
+
+    def attend(self, attn: nn.Module, hidden: torch.Tensor) -> torch.Tensor:
+        """timm Attention.forward (no q/k norm, no dropout here), `heads_per_step` heads at a time.
+
+        One head at a time (1) keeps the largest intermediate at one [tokens, tokens] matrix; g heads at a time
+        make it [g, tokens, tokens] and cut the vision graph's Slice/MatMul/Softmax nodes by g (fewer, larger GPU
+        dispatches).
+        """
         heads, width = attn.num_heads, attn.head_dim
         qkv = attn.qkv(hidden)
         size = heads * width
+        group = self.heads_per_step
+        if group == 1:
+            outputs = []
+            for head in range(heads):
+                q = qkv[..., head * width : (head + 1) * width] * attn.scale
+                k = qkv[..., size + head * width : size + (head + 1) * width]
+                v = qkv[..., 2 * size + head * width : 2 * size + (head + 1) * width]
+                outputs.append(torch.matmul(torch.softmax(torch.matmul(q, k.transpose(-1, -2)), dim=-1), v))
+            return attn.proj(torch.cat(outputs, dim=-1))
+        tokens = hidden.shape[1]
         outputs = []
-        for head in range(heads):
-            q = qkv[..., head * width : (head + 1) * width] * attn.scale
-            k = qkv[..., size + head * width : size + (head + 1) * width]
-            v = qkv[..., 2 * size + head * width : 2 * size + (head + 1) * width]
-            outputs.append(torch.matmul(torch.softmax(torch.matmul(q, k.transpose(-1, -2)), dim=-1), v))
+        for first in range(0, heads, group):
+            span = slice(first * width, (first + group) * width)
+            # [1, tokens, g * width] -> [g, tokens, width]
+            q = (qkv[..., span] * attn.scale).reshape(tokens, group, width).transpose(0, 1)
+            k = qkv[..., size + first * width : size + (first + group) * width].reshape(tokens, group, width).transpose(0, 1)
+            v = qkv[..., 2 * size + first * width : 2 * size + (first + group) * width].reshape(tokens, group, width).transpose(0, 1)
+            out = torch.matmul(torch.softmax(torch.matmul(q, k.transpose(-1, -2)), dim=-1), v)
+            outputs.append(out.transpose(0, 1).reshape(1, tokens, group * width))
         return attn.proj(torch.cat(outputs, dim=-1))
 
     def forward(self, pixel_values: torch.Tensor, pos_wy: torch.Tensor, pos_wx: torch.Tensor) -> torch.Tensor:
@@ -261,13 +282,13 @@ def export_vision(model: nn.Module, out: Path, opset: int) -> None:
     save_with_one_data_file(program, out / "vision_encoder.onnx")
 
 
-def export_vision_web(model: nn.Module, out: Path, opset: int) -> None:
+def export_vision_web(model: nn.Module, out: Path, opset: int, heads_per_step: int = 1) -> None:
     rows, cols = 8, 12
     example = (torch.randn(rows, cols, 768), torch.rand(rows, SOURCE_GRID), torch.rand(cols, SOURCE_GRID))
     grid_rows = torch.export.Dim("rows", min=2, max=SOURCE_GRID)
     quarter_cols = torch.export.Dim("quarter_cols", min=1, max=SOURCE_GRID // 4)
     program = torch.onnx.export(
-        VisionEncoderWeb(model.encoder).eval(),
+        VisionEncoderWeb(model.encoder, heads_per_step).eval(),
         example,
         dynamo=True,
         opset_version=opset,
@@ -327,13 +348,22 @@ def main() -> None:
         "decoder attention written out with an additive mask",
     )
     parser.add_argument("--only", choices=["vision", "embed", "decoder"], action="append")
+    parser.add_argument(
+        "--attention-heads-per-step",
+        type=int,
+        default=1,
+        choices=[1, 2, 4, 8, 16],
+        help="webgpu layout: vision attention heads computed together (1: one at a time, the smallest buffers)",
+    )
     args = parser.parse_args()
     args.out.mkdir(parents=True, exist_ok=True)
     model = AutoModel.from_pretrained(str(args.model), trust_remote_code=True, dtype=torch.float32).eval()
     assert math.isclose(model.decoder.embed_tokens.embed_scale, math.sqrt(1024))
     web = args.vision_layout == "webgpu"
     steps = {
-        "vision": export_vision_web if web else export_vision,
+        "vision": (lambda model, out, opset: export_vision_web(model, out, opset, args.attention_heads_per_step))
+        if web
+        else export_vision,
         "embed": export_embed,
         "decoder": lambda model, out, opset: export_decoder(model, out, opset, web),
     }
@@ -349,6 +379,7 @@ def main() -> None:
         "opset": args.opset,
         "dtype": "float32",
         "vision_layout": args.vision_layout,
+        "attention_heads_per_step": args.attention_heads_per_step,
     }
     (args.out / "export_info.json").write_text(json.dumps(info, indent=2) + "\n", encoding="utf-8")
 
