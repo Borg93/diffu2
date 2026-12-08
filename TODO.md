@@ -71,7 +71,9 @@ done before, with its measurements, is in git history (`git log -p -- TODO.md`).
       held-out whole pages take another scribe's paper and not the hand (gap +0.014 against a window's +0.198).
       The writing's size is not it either (7 Dec: whole pages of window-sized writing miss the hand too), and the
       facing page as the sample is what step 10,257 had. Left: the region crops on whole pages (`runs/pages_sample`,
-      training), or pages drawn as windows, since the 1M-page run draws whole pages.
+      done 8 Dec: the crops' hand is not taken, MOSS_RUNS; its ink and bind arms training), or pages drawn as
+      windows, since the 1M-page run draws whole pages (`hand_eval/pieces_base`, queued 8 Dec: a page as bands of
+      2 MP at a window's writing scale, denoised together, a window of the sample page as the sample).
 - [ ] A faint sample's ink is beyond the model's range: from the 1687 sample (ink L 48.7) the model itself draws L 17-21
       at every guidance that writes, and at guidance 1 no line is readable. No student of this model can follow it:
       the model itself has to learn it.
