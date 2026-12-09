@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>HTR status, 9 December</title>
-<meta name="claude:search" content="A status report on a handwriting-recognition project: what was tried in data curation, reader training, reinforcement learning, speculative decoding and publishing, with each result marked as worked, did not work or open. A tally grid sums it up, followed by ruled tables per area and a closing list of remaining work split by who must act. Reads like a newspaper's weekly briefing page.">
+<meta name="claude:search" content="A status report and training guide on a handwriting-recognition project: what was tried in data curation, reader training, reinforcement learning, speculative decoding and publishing, with each result marked as worked, did not work or open. A tally grid sums it up, followed by ruled tables per area and a closing list of remaining work split by who must act. Reads like a newspaper's weekly briefing page.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Source+Serif+4:opsz,wght@8..60,600&family=Inter:wght@400;600&display=swap" rel="stylesheet">
 <style>
@@ -61,26 +61,119 @@ td.n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
 .row .n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 ol li,ul li{margin:4px 0;max-width:80ch}
 @media(max-width:600px){table{font-size:13px}th,td{padding:6px 4px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--rule)}.stack td{display:flex;justify-content:space-between;gap:12px;border:0;padding:2px 0}.stack td::before{content:attr(data-l);color:var(--soft);font-size:12px;flex:none}.tally{grid-template-columns:minmax(0,1fr)}.tally .h{display:none}.tally>div:not(.a)::before{content:attr(data-l);display:block;font-size:12px;color:var(--soft)}.row{grid-template-columns:minmax(0,1fr) 4.5em}.row .bar{grid-column:1/-1;order:3}}
+.chain{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:0;margin:18px 0 6px;border-top:2px solid var(--ink)}
+.st{padding:10px 10px 12px;border-right:1px solid var(--rule);border-bottom:1px solid var(--rule)}
+.st b{display:block;font:600 17px/1.2 "Source Serif 4",Georgia,serif}
+.st span{display:block;font-size:13px;color:var(--soft);margin-top:4px}
+.st.run{background:color-mix(in srgb,var(--amber) 14%,transparent)}
+.stage{border-top:1px solid var(--rule);padding:16px 0 4px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px}
+.stage h3{margin:0 0 6px}
+.stage dl{margin:0;display:grid;grid-template-columns:7.5em minmax(0,1fr);gap:4px 10px;font-size:15px}
+.stage dt{color:var(--soft);font-weight:600}
+.stage dd{margin:0}
+pre{background:var(--panel);padding:10px 12px;font-size:13px;line-height:1.45;margin:6px 0;white-space:pre}
+.order li{margin:8px 0}
+.who{font-size:13px;font-weight:600;padding:1px 6px;border-radius:2px;white-space:nowrap}
+.me{background:color-mix(in srgb,var(--slate) 16%,transparent)}
+.you{background:color-mix(in srgb,var(--red) 12%,transparent)}
+.gpu{background:color-mix(in srgb,var(--amber) 16%,transparent)}
+@media(max-width:760px){.stage{grid-template-columns:minmax(0,1fr)}}
 </style>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
 <body>
 <header class="band"><div class="wrap">
 <span class="tab">Status, Wednesday 9 December 2026, 19:00</span>
-<h1>The reader works and is public; the large pretraining starts tonight</h1>
+<h1>The reader works and is public; the large pretraining is running</h1>
 <p class="lead">The published reader is 2.5 times more accurate than Riksarkivet's current pipeline (5.23 % against 13.28 % CER on 195 test pages) and 2.7 times faster with its draft. Three things moved it: pretraining on pool pages, self-training labels and a short RL stage. Bigger RL, NVIDIA's fine-tune settings and a retrained draft did not. The one large lever not yet pulled is pretraining at scale: 500,000 pages start on GPU 2 tonight, with a result about Monday 14 December.</p>
 <p class="note">Every figure comes from the register, <code>docs/CURATION.md</code> (E1 to E97). "Shown" means a 95 % bootstrap interval that leaves zero out; "not shown" means the gain may be noise. Test CER is on the 200 test pages unless it says 195 (the two pages whose truth covers only part of the page left out, and three empty truths).</p>
 <div class="tally" id="tally"></div>
 <div class="key"><span class="m ok">worked</span><span class="m no">did not work, or dropped</span><span class="m op">open or running</span></div>
 </div></header>
 
-<nav class="scroll band" style="padding-block:10px" aria-label="Sections"><a href="#now">Running now</a><a href="#reader">Reader training</a><a href="#rl">RL</a><a href="#speed">Speed and draft</a><a href="#curation">Curation</a><a href="#publish">Publishing and browser</a><a href="#left">What is left</a></nav>
+<nav class="scroll band" style="padding-block:10px" aria-label="Sections"><a href="#chain">The training chain</a><a href="#order">What is left, in order</a><a href="#now">Running now</a><a href="#reader">Reader training</a><a href="#rl">RL</a><a href="#speed">Speed and draft</a><a href="#curation">Curation</a><a href="#publish">Publishing and browser</a><a href="#left">What is left</a></nav>
 
+<section class="band" id="chain"><div class="wrap">
+<h2>The training chain: eight steps, each with one job</h2>
+<p>Each step starts from the one before it. Steps 3 to 5 make the reader more accurate; step 6 makes it faster without changing its answers. The setup commands are the ones actually used; every path is under <code>~/Desktop/diffu2</code> unless it starts with <code>/mnt</code>.</p>
+<div class="chain">
+<div class="st"><b>1 Curate</b><span>pick pages with good labels</span></div>
+<div class="st"><b>2 Label</b><span>our reader reads them</span></div>
+<div class="st run"><b>3 Pretrain</b><span>500,000 pages; running now</span></div>
+<div class="st"><b>4 Fine-tune</b><span>49,491 true pages</span></div>
+<div class="st"><b>5 RL</b><span>score whole readings</span></div>
+<div class="st"><b>6 Draft</b><span>speed only</span></div>
+<div class="st"><b>7 Evaluate</b><span>same pages, same settings</span></div>
+<div class="st"><b>8 Publish</b><span>Hub, browser</span></div>
+</div>
+<div class="stage" id="s1"><div><h3>1. Curate the pools</h3><p style="margin:0 0 8px">Every pool scan gets columns in one Lance table (<code>scans.lance</code>): cut at the fold, orientation, language, how much writing has a label (<code>covered</code>), Jev, our reader against the old label, and a quality score. Rules over the columns pick the pages to train on.</p><dl><dt>Objective</dt><dd>Keep pages whose labels are right. Measured on the 3,651 scans with truth: the rules plus <code>quality_bad &lt; 0.2</code> take bad scans from 13 % to 1.9 % (E88).</dd><dt>Data</dt><dd>3.07 million pool scans (Svea and other archives)</dd><dt>Starts from</dt><dd>the old pipeline's labels and images</dd><dt>What it gave</dt><dd>tier 1: 500,000 pages; tier 2 after it (<code>hpc_1207/pretrain_tiers</code>)</dd><dt>Cost</dt><dd>CPU for most columns; the reader's reads and Jev on a GPU</dd></dl></div><div><dl style="grid-template-columns:minmax(0,1fr)"><dt>How to set it up and run it</dt></dl><pre># which columns exist and which are missing
+uv run diffu-curate columns state
+# one column, e.g. Jev (lock: one writer at a time)
+flock runs/htr/curate/scans.lock uv run diffu-curate columns jev
+# tiers are rules over the columns (CURATION.md E88);
+# the set for step 3, labels from step 2:
+uv run python runs/htr/curate/prototypes/selftrain_tier.py</pre></div></div>
+<div class="stage" id="s2"><div><h3>2. Label with our own reader (self-training)</h3><p style="margin:0 0 8px">Our reader reads every chosen page in vLLM. Its answer replaces the old pipeline's label; answers that never end or loop are dropped.</p><dl><dt>Objective</dt><dd>Better labels than the old pipeline gives. E60: the same pages, our reader's labels 6.63 % test CER against 6.92 % with the old labels.</dd><dt>Data</dt><dd>the pages of step 1</dd><dt>Starts from</dt><dd>the current best reader</dd><dt>What it gave</dt><dd>500,000 labels, 84 unended and 9 looping left out (9 Dec)</dd><dt>Cost</dt><dd>about 6 pages a second on one GPU (vLLM)</dd></dl></div><div><dl style="grid-template-columns:minmax(0,1fr)"><dt>How to set it up and run it</dt></dl><pre># the reads already exist for every pool:
+#   pool_read/*_vllm.jsonl (pools v3 to v5)
+#   pool_read/*_selftrain2_vllm.jsonl (pool_v2, trusted)
+# a new reader means reading again (E78: about 42 h)</pre></div></div>
+<div class="stage" id="s3"><div><h3>3. Pretrain <span class="who gpu">running</span></h3><p style="margin:0 0 8px">Fine-tunes NVIDIA's base model on a large number of pool pages, so it sees many hands, books and layouts before it sees our hand-checked pages.</p><dl><dt>Objective</dt><dd>Next-token cross-entropy on the whole answer (text, boxes, block classes); box tokens weigh 10 times. LR 5e-5, cosine, batch 32, 1 epoch.</dd><dt>Data</dt><dd>500,000 tier-1 pages with step 2's labels</dd><dt>Starts from</dt><dd><code>nvidia/Nemotron-3.5-Parse</code> (revision 72ad4d71)</dd><dt>What it gave</dt><dd>first run with 139,937 pages: 6.63 % after step 4. This run: result about 14 Dec</dd><dt>Cost</dt><dd>15,625 steps at 20 s: about 87 hours on GPU 2</dd></dl></div><div><dl style="grid-template-columns:minmax(0,1fr)"><dt>How to set it up and run it</dt></dl><pre>HTR_TRAIN_LOCAL_GPUS=2 uv run htr-train launch --where local \
+  packages/htr_train/lion_data_prep/configs/\
+  nemotron_parse_selftrain_tier1_pretrain.yaml
+# resume after a stop (never --ignore_data_skip):
+bash runs/htr/nemotron-parse-selftrain-tier1-pretrain/command.sh</pre></div></div>
+<div class="stage" id="s4"><div><h3>4. Fine-tune on the ground truth</h3><p style="margin:0 0 8px">Trains the pretrained model on the hand-checked transcriptions, the pages we trust most.</p><dl><dt>Objective</dt><dd>The same cross-entropy, on true labels. LR 5e-5, 2 epochs; the checkpoint with the lowest dev loss is kept.</dd><dt>Data</dt><dd>49,491 ground-truth pages; dev: 974 pages of 5 volumes never trained on</dd><dt>Starts from</dt><dd>the best checkpoint of step 3</dd><dt>What it gave</dt><dd>6.63 % test CER (the published reader's base)</dd><dt>Cost</dt><dd>about 19 hours on GPU 2</dd></dl></div><div><dl style="grid-template-columns:minmax(0,1fr)"><dt>How to set it up and run it</dt></dl><pre># copy nemotron_parse_selftrain_finetune2.yaml, set
+#   model: {repo: .../nemotron-parse-selftrain-tier1-pretrain/output/checkpoint-N}
+HTR_TRAIN_LOCAL_GPUS=2 uv run htr-train launch --where local \
+  packages/htr_train/lion_data_prep/configs/&lt;new&gt;.yaml</pre></div></div>
+<div class="stage" id="s5"><div><h3>5. Reinforcement learning (GRPO)</h3><p style="margin:0 0 8px">The model reads a page 4 times at random, each reading is scored as a whole, and it is pushed towards the better readings. Cross-entropy never scores a whole reading; this does.</p><dl><dt>Objective</dt><dd>Reward = 0.8 × (1 − CER) + 0.2 × box agreement, times 0 if the answer loops or never ends. Decoder only; lr 1e-6, KL 0.1 to the start: NVIDIA's recipe.</dd><dt>Data</dt><dd>512 ground-truth pages chosen from 2,048 by where the 4 readings disagree; no dev or test volume</dd><dt>Starts from</dt><dd>the fine-tuned model of step 4</dd><dt>What it gave</dt><dd>+0.21 points on the 974 dev pages (4.76 to 4.55 %); 4 times more gave nothing more</dd><dt>Cost</dt><dd>about 2.5 hours on GPU 2</dd></dl></div><div><dl style="grid-template-columns:minmax(0,1fr)"><dt>How to set it up and run it</dt></dl><pre># dry run first (no GPU): prints the resolved settings
+DRY=1 PROFILE=pilot2 CONFIG=runs/htr/rlvr/grpo_htr_v2.yaml \
+  runs/htr/rlvr/run_rlvr.sh NAME
+PROFILE=pilot2 CONFIG=runs/htr/rlvr/grpo_htr_v2.yaml \
+  runs/htr/rlvr/run_rlvr.sh NAME
+# env: /mnt/scratch/gabriel/envs/parse_rlvr (vLLM 0.33, NeMo RL)
+# edit stage_pilot2.yaml: sft_output = the new step-4 model</pre></div></div>
+<div class="stage" id="s6"><div><h3>6. Train the draft (DFlash2)</h3><p style="margin:0 0 8px">A small extra model guesses the reader's next 16 or 32 tokens; the reader checks them in one pass. Only speed: the reader decides every token, so the text is the reader's.</p><dl><dt>Objective</dt><dd>Predict the reader's own next tokens from its decoder states (layers 1, 4, 8); early positions weigh more (decay 14). LR 3e-4, 3 epochs.</dd><dt>Data</dt><dd>20,000 pages read by the reader of step 5</dd><dt>Starts from</dt><dd>the published draft</dd><dt>What it gave</dt><dd>2.65 times faster one page at a time, 1.15 under load; pushed 9 Dec</dd><dt>Cost</dt><dd>about 4 hours, and 283 GB of cache on /mnt/work</dd></dl></div><div><dl style="grid-template-columns:minmax(0,1fr)"><dt>How to set it up and run it</dt></dl><pre># one script does it all: read, cache, train 2 arms,
+# measure, sweep, report
+bash runs/htr/draft/train_more.sh
+# pieces: make_cache.py, train_draft.py,
+#   dflash2_parse.yaml, measure.sh, spec_report.py</pre></div></div>
+<div class="stage" id="s7"><div><h3>7. Evaluate</h3><p style="margin:0 0 8px">Every new model is read on the same pages with the same settings as the one it must beat.</p><dl><dt>Objective</dt><dd>Test CER on 200 test pages (Transformers and the served vLLM reader); dev CER on the 974 dev pages; a 95 % interval of each gain; speed sweep at 1, 8 and 64 pages in flight.</dd><dt>Data</dt><dd>200 test pages, 974 dev pages</dd><dt>Starts from</dt><dd>each checkpoint</dd><dt>What it gave</dt><dd>the numbers on this page</dd><dt>Cost</dt><dd>under an hour per model</dd></dl></div><div><dl style="grid-template-columns:minmax(0,1fr)"><dt>How to set it up and run it</dt></dl><pre># dev CER of each checkpoint while it trains
+uv run python packages/htr_train/src/diffu_htr_train/\
+  nemotron_parse/checkpoint_cer.py RUN_DIR
+# test pages and the 974 dev pages, before and after
+# (four readers, as for RL):
+runs/htr/rlvr/eval_pilot.sh MODEL_DIR NAME
+DATA=/mnt/scratch/gabriel/htr/rlvr/data_dev_all SPLITS=monitor \
+  runs/htr/rlvr/eval_pilot.sh MODEL_DIR NAME_dev974
+# served speed and acceptance
+uv run --with rapidfuzz --with matplotlib \
+  python runs/htr/draft/spec_report.py RUN_DIR</pre></div></div>
+<div class="stage" id="s8"><div><h3>8. Publish</h3><p style="margin:0 0 8px">The reader and its draft go to the Hub with cards that hold the numbers; ONNX for the browser.</p><dl><dt>Objective</dt><dd>Anyone can serve the reader in vLLM with the draft, from the card's commands.</dd><dt>Data</dt><dd>the reader of step 5, the draft of step 6</dd><dt>Starts from</dt><dd></dd><dt>What it gave</dt><dd>both public; draft updated 9 Dec</dd><dt>Cost</dt><dd>minutes</dd></dl></div><div><dl style="grid-template-columns:minmax(0,1fr)"><dt>How to set it up and run it</dt></dl><pre># both repos: Gabriel/diffu-nemotron-parse-htr
+#             Gabriel/diffu-nemotron-parse-htr-dflash2
+# staged in /mnt/scratch/gabriel/htr/hub_stage_1207</pre></div></div>
+</div></section>
+
+<section class="band" id="order"><div class="wrap">
+<h2>What is left, in order</h2>
+<p>GPU 2 is busy with step 3 until about Sunday 13 December. Until then only CPU work fits, so the list starts there.</p>
+<ol class="order">
+<li><span class="who me">me, now, CPU</span> The pruning list you asked for on 8 Dec: old runs and finished scripts, 723 GB, for you to choose from. Nothing gets deleted without you.</li>
+<li><span class="who me">me, now, CPU</span> Gold label files without tables, so tables never mix into the running-text sets.</li>
+<li><span class="who me">me, now, CPU</span> Split the RL reader's errors into loops, missed lines, order and wrong words. This tells us which RL idea can pay at all.</li>
+<li><span class="who me">me, now, CPU</span> Apply the per-page quality score to the pools (E91), and join per-page <code>covered</code> (E86).</li>
+<li><span class="who gpu">GPU 2, ~Sun 13 Dec</span> Step 4 on the new pretrained model (19 h), then step 7: is it better than 6.63 %? This is the main result of the week.</li>
+<li><span class="who you">you</span> If yes: may I run step 5 on it with the three RL ideas (loop-targeted, preference pairs, greedy baseline), 2.5 h each?</li>
+<li><span class="who gpu">GPU 2, ~Tue 15 Dec</span> Step 6, a draft for that reader (4 h). Then step 8, on your word.</li>
+<li><span class="who gpu">GPU, 25 min</span> Jev on the 3,651 truth scans, then Jev and the VL captions in the quality score, then rebuild the tiers.</li>
+<li><span class="who you">you</span> The size of the next pretraining (1 million or all 2.16 million pages), and whether it runs on Leonardo. Then I write the Leonardo scripts.</li>
+<li><span class="who you">you, any time</span> Has the tier-1 copy to the HPC started? VL captions for every scan (12 GPU days)? A second seed of one fine-tune (19 h)? The S3 bucket and the diffu-batch pull request?</li>
+</ol>
+</div></section>
 <section class="band" id="now"><div class="wrap">
 <h2>Running now, and when each ends</h2>
 <table class="stack"><thead><tr><th>Job</th><th>Where</th><th>State</th><th>Ends</th></tr></thead><tbody>
-<tr><td>DFlash2 draft retrained on 20,000 pages (E95), two arms, then a specbench-style sweep</td><td>GPU 2</td><td>training, about half way</td><td class="n">~20:30 tonight</td></tr>
-<tr><td>Pretraining on 500,000 recipe pages labelled by our reader (E96)</td><td>GPU 2</td><td>set built and checked; starts by itself after the draft</td><td class="n">~Sun 13 Dec</td></tr>
+<tr><tr><td>Pretraining on 500,000 recipe pages labelled by our reader (E96)</td><td>GPU 2</td><td>started 19:36, 20 s a step of 15,625</td><td class="n">~Sun 13 Dec</td></tr>
 <tr><td>Then the gold fine-tune and the test pages for E96</td><td>GPU 2</td><td>queued by hand after the pretraining</td><td class="n">~Mon 14 Dec</td></tr>
 <tr><td>VL captions for the 3.05 million scans without one</td><td>GPU 1 (lent)</td><td>2.9 scans a second</td><td class="n">stops 07:45</td></tr>
 </tbody></table>
@@ -138,7 +231,7 @@ ol li,ul li{margin:4px 0;max-width:80ch}
 <tr><td>E50 NVIDIA's serving settings, tuned</td><td>8 drafted tokens best under load; 256 in flight no faster than 128; image stage 86 % of GPU time</td><td><span class="v ok">worked</span></td></tr>
 <tr><td>E52 our own DFlash2 draft for the pre-RL reader</td><td>accepts 10.5 of 16 tokens (NVIDIA's: 3.4 on our pages); +7 % pages a second</td><td><span class="v ok">worked, published</span></td></tr>
 <tr><td>E94 the draft retrained for the RL reader, 4,000 pages</td><td>7.0 against 7.0 tokens accepted; 3.11 against 3.07 p/s</td><td><span class="v no">no gain</span></td></tr>
-<tr><td>E95 retrained on 20,000 pages, two loss settings, swept 0/4/8/16/32 tokens</td><td>result tonight; pushed only if better</td><td><span class="v op">running</span></td></tr>
+<tr><td>E95 retrained on 20,000 pages, swept 0/4/8/16/32 tokens</td><td>8.6 against 7.9 of 16 accepted; 2.99 against 2.94 p/s one at a time, 3.15 at 32 tokens; equal under load. Pushed 9 Dec</td><td><span class="v ok">small gain, published</span></td></tr>
 <tr><td>Does the draft change answers? (specbench's check)</td><td>132 of 200 answers identical to no draft; but no draft at 8 against 1 in flight: 127 of 200. Batching moves greedy answers as much; CER stays 7.0 to 7.1 %</td><td><span class="v ok">safe</span></td></tr>
 <tr><td>Compile the image encoder; a smaller page scale; FlashInfer</td><td>crashes; costs accuracy; slower than FlashAttention 2</td><td><span class="v no">did not work</span></td></tr>
 <tr><td>NVFP4 or MXFP8 weights (E57)</td><td>not looked up</td><td><span class="v op">open</span></td></tr>
@@ -191,35 +284,7 @@ ol li,ul li{margin:4px 0;max-width:80ch}
 </tbody></table>
 </div></section>
 
-<section class="band" id="left"><div class="wrap">
-<h2>What is left: mine to do, and yours to decide</h2>
-<div class="cols"><div>
-<h3>Mine, in this order</h3>
-<ol>
-<li>Tonight: report E95's draft; push it only if it beats the published one; put the sweep on the cards either way.</li>
-<li>Watch E96's pretraining; then the gold fine-tune and the test pages (about Monday).</li>
-<li>The pruning list you asked for on 8 Dec: still not delivered; old runs measure 723 GB in <code>runs/htr</code>. A list to choose from, nothing deleted without you.</li>
-<li>Gold label files without tables (CPU, an hour).</li>
-<li>Jev on the 3,651 truth scans when a GPU is free, then Jev and VL columns in the quality score, then the lists rebuilt.</li>
-<li>RL step 1 (error split, CPU); steps 2 to 4 on E96's checkpoint.</li>
-<li>Leonardo environment and scripts for the HPC; the chain as one script.</li>
-<li>Tools still in <code>prototypes/</code> moved into the package; <code>pick_pages.py</code>'s stale shift fix removed.</li>
-</ol>
-</div><div class="panel">
-<h3 style="margin-top:0">Yours to decide</h3>
-<ul>
-<li>Has the copy of tier 1 to the HPC started? (another session's job since 7 Dec)</li>
-<li>Pretraining size after E96: 1 million or all 2.16 million pages?</li>
-<li>Does RL stay in the chain (2.5 hours for 0.2 points), and may I run the three RL pilots after E96?</li>
-<li>A second seed of one fine-tune, for the spread (19 GPU hours)?</li>
-<li>VL captions on every scan: about 12 days of one card. Worth it?</li>
-<li>Deleting the 15 finished experiment scripts and the old runs (list to come).</li>
-<li>The generator's S3 bucket, the diffu-batch pull request, E73's legacy routes.</li>
-</ul>
-<h3>Parked by you</h3>
-<p>Tables to structured HTML and their double pass (E49, E53, E54, E56); the second pretraining round with synthetic pages (E48).</p>
-</div></div>
-</div></section>
+<section class="band" id="left"><div class="wrap"><h2>What is left</h2><p>See <a href="#order">What is left, in order</a> at the top: one list.</p><h3>Parked by you</h3><p>Tables to structured HTML and their double pass (E49, E53, E54, E56); the second pretraining round with synthetic pages (E48).</p></div></section>
 
 <script>
 {
