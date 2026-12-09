@@ -1,0 +1,42 @@
+# CURATION E96 (Gabriel 9 Dec: "Why not train on gpu here?", labels: "Our reader's readings"): the first large
+# pretraining. E60's self-training pretraining (this file's source, nemotron_parse_selftrain_pretrain.yaml) with one
+# change, the pages: 500,000 of the 7 Dec pretraining recipe (tier 1 of the HPC lists, hpc_1207) in place of the
+# 139,937 trusted pages, each labelled by selftrain2's reading (selftrain_tier.py). One GPU (GPU 2), the global batch
+# 32 by 8 accumulation steps, 1 epoch: 15,625 steps, about 89 hours at E60's 5,630 pages an hour. Then the GT
+# fine-tune with E60's fine-tune recipe from its last checkpoint, and the test pages.
+name: nemotron-parse-selftrain-tier1-pretrain
+description: "500,000 recipe pages (tier 1), labelled by our reader (selftrain2), 1 epoch, 1 GPU"
+job:
+  kind: nemotron-parse
+  model: {repo: nvidia/Nemotron-3.5-Parse, revision: 72ad4d71dd827135ee581502363e14748008900a}
+  freeze_vision_encoder: false
+  freeze_adapter: false
+  coordinate_weight: 10.0
+  activation_checkpointing: true
+  bf16: true
+  learning_rate: 5.0e-5
+  epochs: 1
+  global_batch: 32
+  per_device_batch: 4
+  lr_scheduler: cosine
+  warmup_ratio: 0.05
+  weight_decay: 0.01
+  adam_beta1: 0.9
+  adam_beta2: 0.999
+  max_grad_norm: 1.0
+  seed: 42
+  data_seed: 42
+  dataloader_num_workers: 8
+  eval_strategy: steps
+  eval_steps: 500
+  save_strategy: steps
+  save_steps: 500
+  save_total_limit: 3
+  best_by_eval_loss: true
+  per_device_eval_batch_size: 4
+  logging_steps: 10
+  ddp_find_unused_parameters: false
+data:
+  train: [{path: /mnt/scratch/gabriel/htr/selftrain_tier1/pages.jsonl}]
+  dev: data/htr/nemotron_parse_pages.dev.jsonl
+resources: {gpus_per_node: 1, need_gb: 60, hours: 110}

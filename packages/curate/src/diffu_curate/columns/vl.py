@@ -190,7 +190,8 @@ def ask(row: dict, url: str) -> dict:
 def run_scans(scans: Path, out: Path, port: str, answer: Callable[[dict, str], dict], every: int) -> None:
     """Answer every scan of ``scans`` not yet in ``out`` by ``answer`` with :data:`WORKERS` requests at a time,
     appending each row to ``out`` as it comes, and say how far it is every ``every`` scans."""
-    done = {json.loads(line)["image"] for line in out.open()} if out.exists() else set()
+    # a row with an error (the server stopped under a request) is asked again
+    done = {row["image"] for row in map(json.loads, out.open()) if "error" not in row} if out.exists() else set()
     rows = [row for row in map(json.loads, scans.open()) if row["image"] not in done]
     url = f"http://127.0.0.1:{port}/v1/chat/completions"
     started = time.time()

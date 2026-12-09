@@ -32,8 +32,12 @@ TURNED = 0.9  # the network's probability over which a page is called turned
 
 def _set_pages(home: Path, built: Path, name: str) -> pd.DataFrame:
     """A row a page of the set ``name``: its scan, its reading's edits and finish if read, its turn."""
-    reading = home / f"pool_read/{name}_vllm.jsonl"
-    scored = home / f"disagreement/{name}.parquet"
+    # the reading of the newer reader (selftrain2, test CER 6.63 %) where there is one: trusted_v1 and pool_v2 were
+    # first read by nemotron-parse-more (7.55 %) and read again 7 to 9 Dec (pool_v2_reread.sh), so every set's
+    # disagreement is the same reader's
+    newer = home / f"pool_read/{name}_selftrain2_vllm.jsonl"
+    reading = newer if newer.exists() else home / f"pool_read/{name}_vllm.jsonl"
+    scored = home / f"disagreement/{name}{'_selftrain2' if newer.exists() else ''}.parquet"
     was_read = reading.exists()
     if was_read:
         script = home / "prototypes/read_disagreement.py"
