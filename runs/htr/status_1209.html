@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HTR status, 9 December</title>
+<meta name="claude:search" content="A status report on a handwriting-recognition project: what was tried in data curation, reader training, reinforcement learning, speculative decoding and publishing, with each result marked as worked, did not work or open. A tally grid sums it up, followed by ruled tables per area and a closing list of remaining work split by who must act. Reads like a newspaper's weekly briefing page.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Source+Serif+4:opsz,wght@8..60,600&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a status document, scanned by its owner, every fact kept
+   IDEA a weekly briefing page: red tab, a leader headline, ruled panels
+   PICTURE the tally: each area a row, its experiments as marks in three verdict columns
+   COLOUR white, ink #121212, red #e3120b for what failed, slate #2e6f8e for what worked, pale panels #e3ecf0
+   TYPE Source Serif 4 600 for headings + Inter for text and tables
+   LAYOUT title and conclusion across the top, tally full width beneath; sections below; one column on a phone */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#10191e);--ink:light-dark(#121212,#e9eef0);--soft:light-dark(#4a5459,#a9b6bc);--rule:light-dark(#cfd8dc,#2b3a41);--panel:light-dark(#e3ecf0,#17252c);--red:light-dark(#e3120b,#ff6b5e);--slate:light-dark(#2e6f8e,#7cc4e4);--amber:light-dark(#9a6a00,#e0b44a)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(24px,4vw,56px) max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.tab{display:inline-block;background:var(--red);color:#fff;font-weight:600;font-size:14px;padding:4px 10px;margin-bottom:14px}
+h1{font:600 clamp(32px,4.6vw,50px)/1.05 "Source Serif 4",Georgia,serif;letter-spacing:-.02em;margin:0 0 14px;text-wrap:balance;max-width:22ch}
+h2{font:600 clamp(24px,2.6vw,30px)/1.15 "Source Serif 4",Georgia,serif;letter-spacing:-.01em;margin:0 0 6px;text-wrap:balance}
+h3{font-size:17px;margin:22px 0 6px}
+.lead{font-size:18px;max-width:68ch;margin:0 0 8px}
+.note{color:var(--soft);font-size:14px;max-width:80ch}
+p{max-width:72ch}
+nav.scroll{display:flex;gap:18px;border-top:2px solid var(--ink);border-bottom:1px solid var(--rule);padding:10px 0;white-space:nowrap;font-size:15px}
+nav a{color:var(--ink);text-decoration:none;font-weight:600}
+nav a:hover{color:var(--red)}
+.scroll{overflow-x:auto}
+@media(min-width:900px){nav.scroll{position:sticky;top:0;background:var(--bg);z-index:2}}
+section{border-top:1px solid var(--rule)}
+.tally{display:grid;grid-template-columns:minmax(9em,1.1fr) repeat(3,minmax(0,1fr));border-top:2px solid var(--ink);margin-top:22px}
+.tally>div{padding:10px 8px;border-bottom:1px solid var(--rule)}
+.tally .h{font-weight:600;font-size:14px}
+.tally .a{font-weight:600}
+.tally .a small{display:block;font-weight:400;color:var(--soft);font-size:13px}
+.marks{display:flex;flex-wrap:wrap;gap:4px}
+.m{display:inline-block;font-size:13px;line-height:1.3;padding:2px 6px;border-radius:2px;white-space:nowrap}
+.ok{background:color-mix(in srgb,var(--slate) 16%,transparent);color:var(--ink);border-left:3px solid var(--slate)}
+.no{background:color-mix(in srgb,var(--red) 12%,transparent);color:var(--ink);border-left:3px solid var(--red)}
+.op{background:color-mix(in srgb,var(--amber) 14%,transparent);color:var(--ink);border-left:3px solid var(--amber)}
+.key{display:flex;flex-wrap:wrap;gap:14px;font-size:14px;margin-top:10px;color:var(--soft)}
+table{border-collapse:collapse;width:100%;font-size:15px;margin:8px 0 4px}
+th{text-align:left;font-size:13px;color:var(--soft);font-weight:600;border-bottom:2px solid var(--ink);padding:6px 8px}
+td{border-bottom:1px solid var(--rule);padding:7px 8px;vertical-align:top}
+td.n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.v{font-weight:600;white-space:nowrap}
+.v.ok,.v.no,.v.op{padding:1px 6px}
+.panel{background:var(--panel);padding:16px 18px;margin:14px 0}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:24px}
+.ladder{margin:10px 0}
+.row{display:grid;grid-template-columns:minmax(0,15em) minmax(0,1fr) 4.5em;gap:10px;align-items:center;padding:5px 0;border-bottom:1px solid var(--rule);font-size:14px}
+.bar{height:14px;background:var(--slate)}
+.bar.bad{background:var(--red)}
+.bar.base{background:var(--soft)}
+.row .n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+ol li,ul li{margin:4px 0;max-width:80ch}
+@media(max-width:600px){table{font-size:13px}th,td{padding:6px 4px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--rule)}.stack td{display:flex;justify-content:space-between;gap:12px;border:0;padding:2px 0}.stack td::before{content:attr(data-l);color:var(--soft);font-size:12px;flex:none}.tally{grid-template-columns:minmax(0,1fr)}.tally .h{display:none}.tally>div:not(.a)::before{content:attr(data-l);display:block;font-size:12px;color:var(--soft)}.row{grid-template-columns:minmax(0,1fr) 4.5em}.row .bar{grid-column:1/-1;order:3}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<header class="band"><div class="wrap">
+<span class="tab">Status, Wednesday 9 December 2026, 19:00</span>
+<h1>The reader works and is public; the large pretraining starts tonight</h1>
+<p class="lead">The published reader is 2.5 times more accurate than Riksarkivet's current pipeline (5.23 % against 13.28 % CER on 195 test pages) and 2.7 times faster with its draft. Three things moved it: pretraining on pool pages, self-training labels and a short RL stage. Bigger RL, NVIDIA's fine-tune settings and a retrained draft did not. The one large lever not yet pulled is pretraining at scale: 500,000 pages start on GPU 2 tonight, with a result about Monday 14 December.</p>
+<p class="note">Every figure comes from the register, <code>docs/CURATION.md</code> (E1 to E97). "Shown" means a 95 % bootstrap interval that leaves zero out; "not shown" means the gain may be noise. Test CER is on the 200 test pages unless it says 195 (the two pages whose truth covers only part of the page left out, and three empty truths).</p>
+<div class="tally" id="tally"></div>
+<div class="key"><span class="m ok">worked</span><span class="m no">did not work, or dropped</span><span class="m op">open or running</span></div>
+</div></header>
+
+<nav class="scroll band" style="padding-block:10px" aria-label="Sections"><a href="#now">Running now</a><a href="#reader">Reader training</a><a href="#rl">RL</a><a href="#speed">Speed and draft</a><a href="#curation">Curation</a><a href="#publish">Publishing and browser</a><a href="#left">What is left</a></nav>
+
+<section class="band" id="now"><div class="wrap">
+<h2>Running now, and when each ends</h2>
+<table class="stack"><thead><tr><th>Job</th><th>Where</th><th>State</th><th>Ends</th></tr></thead><tbody>
+<tr><td>DFlash2 draft retrained on 20,000 pages (E95), two arms, then a specbench-style sweep</td><td>GPU 2</td><td>training, about half way</td><td class="n">~20:30 tonight</td></tr>
+<tr><td>Pretraining on 500,000 recipe pages labelled by our reader (E96)</td><td>GPU 2</td><td>set built and checked; starts by itself after the draft</td><td class="n">~Sun 13 Dec</td></tr>
+<tr><td>Then the gold fine-tune and the test pages for E96</td><td>GPU 2</td><td>queued by hand after the pretraining</td><td class="n">~Mon 14 Dec</td></tr>
+<tr><td>VL captions for the 3.05 million scans without one</td><td>GPU 1 (lent)</td><td>2.9 scans a second</td><td class="n">stops 07:45</td></tr>
+</tbody></table>
+<p class="note">GPU 1 is back with its owner at 08:00. The captions continue on GPU 2 only when it is free; at one card they need about 12 days in all.</p>
+</div></section>
+
+<section class="band" id="reader"><div class="wrap">
+<h2>Reader training: pool pages and self-training helped; NVIDIA's settings did not</h2>
+<p>All on the same 200 test pages, the same scoring. Shorter bars are better.</p>
+<div class="ladder" id="ladder"></div>
+<table class="stack"><thead><tr><th>Experiment</th><th>Result</th><th>Verdict</th></tr></thead><tbody>
+<tr><td>E38 pretraining on 139,937 trusted pool pages (old labels), 2 gold epochs</td><td>6.92 % against 7.55 % without: +0.63 points</td><td><span class="v ok">worked, shown</span></td></tr>
+<tr><td>E60 the same pages labelled by our reader (self-training)</td><td>6.63 %, the best fine-tune line; the base of the published reader</td><td><span class="v ok">worked</span></td></tr>
+<tr><td>E76 old labels with self-training's exact recipe</td><td>7.16 %: equal to 6.63 % within what 200 pages show; the difference is two pages</td><td><span class="v op">no difference shown</span></td></tr>
+<tr><td>E3 unfiltered Svea pool pages</td><td>7.18 %: +0.26, not shown; filtering the pool matters</td><td><span class="v no">weaker</span></td></tr>
+<tr><td>E4 two more gold epochs alone</td><td>6.73 %: as good as pretraining's 2-epoch reader</td><td><span class="v op">equal</span></td></tr>
+<tr><td>E77 NVIDIA's fine-tune learning rate (3e-6)</td><td>7.99 %: worse than no fine-tune; ours is 5e-5</td><td><span class="v no">did not work</span></td></tr>
+<tr><td>E96 pretraining on 500,000 recipe pages, self-training labels</td><td>starts tonight</td><td><span class="v op">running</span></td></tr>
+</tbody></table>
+<p class="note">Why gains are hard to show: the worst 5 of 200 test pages hold 30 % of all errors, and two test pages have truth for only part of the page. A second seed of one fine-tune, to know the run-to-run spread, is proposed and not run.</p>
+</div></section>
+
+<section class="band" id="rl"><div class="wrap">
+<h2>RL: a real but small gain that does not grow with size</h2>
+<div class="cols"><div>
+<table class="stack"><thead><tr><th>Run</th><th>974 dev pages</th><th>Verdict</th></tr></thead><tbody>
+<tr><td>Fine-tuned reader before RL</td><td class="n">4.76 %</td><td></td></tr>
+<tr><td>E72 pilot 2b (512 pages, 256 updates)</td><td class="n">4.56 %</td><td><span class="v ok">worked, shown</span></td></tr>
+<tr><td>E72 control: plain fine-tuning on the same pages</td><td class="n">4.71 %</td><td><span class="v no">no gain</span></td></tr>
+<tr><td>E81 four times the pages and updates</td><td class="n">4.55 %</td><td><span class="v no">no more than the pilot</span></td></tr>
+</tbody></table>
+<p class="note">On test pages: 5.49 to 5.23 % (195 pages, shown). The reward: 0.8 × character accuracy + 0.2 × box agreement, zero for a loop or an answer that never ends.</p>
+</div><div class="panel">
+<h3 style="margin-top:0">Why it stopped, and what to try (E97, 2026 papers)</h3>
+<p>We serve the greedy reading but trained on samples at temperature 1, which barely move it. Room is left: the best of 8 samples at temperature 0.3 reads 4.05 % where greedy reads 4.64 % (115 monitor pages).</p>
+<ol>
+<li>Split the RL reader's errors into loops, missed lines, order and words (CPU): caps each item below.</li>
+<li>RL aimed at loops, from the greedy reading's loop start (Nuqta OCR, arXiv 2612.03484).</li>
+<li>Preference training, best sample against greedy (Stockmark-OCR, 2612.12515).</li>
+<li>Greedy reward as the baseline in GRPO (Jina-OCR-v1, 2609.03181).</li>
+</ol>
+<p class="note">Rewards the model gives itself (self-certainty, majority vote) collapse in three 2026 papers: not to try. Run these on the E96 checkpoint, not now.</p>
+</div></div>
+</div></section>
+
+<section class="band" id="speed"><div class="wrap">
+<h2>Speed: vLLM and the draft make it fast; the image stage is now the limit</h2>
+<table class="stack"><thead><tr><th>Pages in flight</th><th>Reader, no draft</th><th>Reader + draft (16)</th><th>Gain from the draft</th></tr></thead><tbody>
+<tr><td>1</td><td class="n">1.12 p/s</td><td class="n">3.07 p/s</td><td class="n">2.7×</td></tr>
+<tr><td>8</td><td class="n">4.08 p/s</td><td class="n">6.27 p/s</td><td class="n">1.5×</td></tr>
+<tr><td>64</td><td class="n">5.94 p/s</td><td class="n">6.74 p/s</td><td class="n">1.13×</td></tr>
+</tbody></table>
+<p class="note">The old pipeline (YOLO + TrOCR, its own batching) read the same 200 pages in 312 seconds after loading: 0.64 pages a second. All on one quiet RTX PRO 6000 (E93).</p>
+<table class="stack"><thead><tr><th>Experiment</th><th>Result</th><th>Verdict</th></tr></thead><tbody>
+<tr><td>E50 NVIDIA's serving settings, tuned</td><td>8 drafted tokens best under load; 256 in flight no faster than 128; image stage 86 % of GPU time</td><td><span class="v ok">worked</span></td></tr>
+<tr><td>E52 our own DFlash2 draft for the pre-RL reader</td><td>accepts 10.5 of 16 tokens (NVIDIA's: 3.4 on our pages); +7 % pages a second</td><td><span class="v ok">worked, published</span></td></tr>
+<tr><td>E94 the draft retrained for the RL reader, 4,000 pages</td><td>7.0 against 7.0 tokens accepted; 3.11 against 3.07 p/s</td><td><span class="v no">no gain</span></td></tr>
+<tr><td>E95 retrained on 20,000 pages, two loss settings, swept 0/4/8/16/32 tokens</td><td>result tonight; pushed only if better</td><td><span class="v op">running</span></td></tr>
+<tr><td>Does the draft change answers? (specbench's check)</td><td>132 of 200 answers identical to no draft; but no draft at 8 against 1 in flight: 127 of 200. Batching moves greedy answers as much; CER stays 7.0 to 7.1 %</td><td><span class="v ok">safe</span></td></tr>
+<tr><td>Compile the image encoder; a smaller page scale; FlashInfer</td><td>crashes; costs accuracy; slower than FlashAttention 2</td><td><span class="v no">did not work</span></td></tr>
+<tr><td>NVFP4 or MXFP8 weights (E57)</td><td>not looked up</td><td><span class="v op">open</span></td></tr>
+</tbody></table>
+</div></section>
+
+<section class="band" id="curation"><div class="wrap">
+<h2>Curation: the quality score and the recipe hold; a second reader is the best check of all</h2>
+<div class="cols"><div>
+<h3>Worked</h3>
+<table class="stack"><thead><tr><th>Check</th><th>What it showed</th></tr></thead><tbody>
+<tr><td>Quality score, KumoTabular (E68, E80)</td><td>finds bad scans at AUC 0.93; the old pipeline's own confidence alone 0.84</td></tr>
+<tr><td>The pretraining recipe (E88)</td><td>on scans with truth: 13 % bad before, 7.7 % after the rules, 1.9 % with quality under 0.2</td></tr>
+<tr><td>Writing layer, <code>covered</code> (E10, E11, E61, E86, E90)</td><td>finds writing without a label; on such pages the reader boxes it on 74 to 94 %</td></tr>
+<tr><td>Cutting openings at the fold (E31 to E41)</td><td>placer covers about 9 of 10 openings; the 24 far-off cuts looked at were right</td></tr>
+<tr><td>Table or text by a VL model with defined options (E19)</td><td>33 to 35 of 35 right, against about half with bare names</td></tr>
+<tr><td>Per-page score instead of per-scan (E91)</td><td>AUC 0.920 against 0.885</td></tr>
+<tr><td>A second reader against ours (E89)</td><td>finds our reader's bad pages at AUC 0.87 alone, 0.96 with the rest</td></tr>
+<tr><td>Jev, 2.5 times faster by its feed (E79, E82)</td><td>1,043,104 scans scored, joined today</td></tr>
+<tr><td>Orientation, language, clusters, embeddings (E6, E58, E64, E65, E40)</td><td>columns on about 3.07 million scans</td></tr>
+</tbody></table>
+</div><div>
+<h3>Did not work, or dropped</h3>
+<table class="stack"><thead><tr><th>Check</th><th>Why</th></tr></thead><tbody>
+<tr><td>Gutter network from the image (E5)</td><td>found wanting</td></tr>
+<tr><td>AnyUp, INSID3, ink mask, NeMo Curator (E17)</td><td>do not work for this</td></tr>
+<tr><td>Image embeddings in the quality score</td><td>no gain (0.75 alone)</td></tr>
+<tr><td>Kumo fine-tuned for bad-or-not (E80)</td><td>no gain (it helps for the CER target)</td></tr>
+<tr><td>Consensus entropy, SCALAR, HiRank, NeMo Data Designer</td><td>dropped by you, 6 Dec</td></tr>
+<tr><td>Nemotron OCR v2 detector, PaddleOCR line finder</td><td>dropped: Parse gives the boxes</td></tr>
+<tr><td>The older cut head on Qwen vectors</td><td>thrown, 6 Dec</td></tr>
+</tbody></table>
+<h3>Open</h3>
+<ul>
+<li>Jev and the VL columns not yet tested in the quality score: only 24 of 3,651 truth scans have Jev (needs 25 GPU minutes).</li>
+<li>Per-page score not applied to the pools (E91); per-page <code>covered</code> not joined (E86).</li>
+<li>Toponymy names: a third tell clusters apart (E87). <code>qwen8b</code> vectors not joined.</li>
+<li>Trained cut placer (E26) not trained; 25,123 unlabelled page sides, 3,328 read (E70).</li>
+</ul>
+</div></div>
+</div></section>
+
+<section class="band" id="publish"><div class="wrap">
+<h2>Publishing and the browser: done and public</h2>
+<table class="stack"><thead><tr><th>Item</th><th>State</th><th>Verdict</th></tr></thead><tbody>
+<tr><td><code>Gabriel/diffu-nemotron-parse-htr</code>: the RL reader, its card, TensorBoard curves, old-pipeline comparison, speed</td><td>public</td><td><span class="v ok">done</span></td></tr>
+<tr><td><code>Gabriel/diffu-nemotron-parse-htr-dflash2</code>: the draft</td><td>public; card updated 9 Dec</td><td><span class="v ok">done</span></td></tr>
+<tr><td>ONNX of the reader (E92)</td><td>fp16 equals PyTorch on the test pages; 8-bit holds; 4-bit moves the boxes</td><td><span class="v ok">fp16, 8-bit</span> <span class="v no">4-bit</span></td></tr>
+<tr><td>Browser demo on WebGPU</td><td>runs; redesigned 8 Dec; on Linux NVIDIA Chrome one graph falls back to WASM (no shader-f16)</td><td><span class="v ok">works</span></td></tr>
+</tbody></table>
+</div></section>
+
+<section class="band" id="left"><div class="wrap">
+<h2>What is left: mine to do, and yours to decide</h2>
+<div class="cols"><div>
+<h3>Mine, in this order</h3>
+<ol>
+<li>Tonight: report E95's draft; push it only if it beats the published one; put the sweep on the cards either way.</li>
+<li>Watch E96's pretraining; then the gold fine-tune and the test pages (about Monday).</li>
+<li>The pruning list you asked for on 8 Dec: still not delivered; old runs measure 723 GB in <code>runs/htr</code>. A list to choose from, nothing deleted without you.</li>
+<li>Gold label files without tables (CPU, an hour).</li>
+<li>Jev on the 3,651 truth scans when a GPU is free, then Jev and VL columns in the quality score, then the lists rebuilt.</li>
+<li>RL step 1 (error split, CPU); steps 2 to 4 on E96's checkpoint.</li>
+<li>Leonardo environment and scripts for the HPC; the chain as one script.</li>
+<li>Tools still in <code>prototypes/</code> moved into the package; <code>pick_pages.py</code>'s stale shift fix removed.</li>
+</ol>
+</div><div class="panel">
+<h3 style="margin-top:0">Yours to decide</h3>
+<ul>
+<li>Has the copy of tier 1 to the HPC started? (another session's job since 7 Dec)</li>
+<li>Pretraining size after E96: 1 million or all 2.16 million pages?</li>
+<li>Does RL stay in the chain (2.5 hours for 0.2 points), and may I run the three RL pilots after E96?</li>
+<li>A second seed of one fine-tune, for the spread (19 GPU hours)?</li>
+<li>VL captions on every scan: about 12 days of one card. Worth it?</li>
+<li>Deleting the 15 finished experiment scripts and the old runs (list to come).</li>
+<li>The generator's S3 bucket, the diffu-batch pull request, E73's legacy routes.</li>
+</ul>
+<h3>Parked by you</h3>
+<p>Tables to structured HTML and their double pass (E49, E53, E54, E56); the second pretraining round with synthetic pages (E48).</p>
+</div></div>
+</div></section>
+
+<script>
+{
+const areas=[
+ ["Reader training","7 runs",["E38 pool pretraining","E60 self-training","E4 more gold epochs"],["E3 unfiltered pool","E77 NVIDIA's LR"],["E76 no difference shown","E96 500k pretraining"]],
+ ["RL","4 runs",["E72 pilot +0.2"],["E72 plain fine-tune control","E81 bigger run"],["E97 three new methods"]],
+ ["Speed and draft","7 checks",["E50 serving tuned","E52 own draft","draft keeps answers"],["E94 retrained draft","encoder compile, FlashInfer"],["E95 draft on 20k","E57 NVFP4"]],
+ ["Curation","E5 to E91",["quality score 0.93","recipe 13 to 1.9 % bad","writing layer","fold cuts","VL with definitions","per-page score","second reader","Jev joined"],["gutter network","AnyUp, INSID3, NeMo Curator","image vectors in score","Kumo fine-tune","dropped by you: 6"],["Jev in score","per-page on pools","trained cut placer","Toponymy names"]],
+ ["Publishing","4 items",["reader public","draft public","ONNX fp16 and 8-bit","WebGPU demo"],["ONNX 4-bit"],[]]
+];
+const col=(l,c,xs)=>`<div data-l="${l}"><div class="marks">${xs.map(x=>`<span class="m ${c}">${x}</span>`).join('')||'<span class="note">none</span>'}</div></div>`;
+document.getElementById('tally').innerHTML='<div class="h">Area</div><div class="h">Worked</div><div class="h">Did not work</div><div class="h">Open or running</div>'+areas.map(a=>`<div class="a">${a[0]}<small>${a[1]}</small></div>${col('Worked','ok',a[2])}${col('Did not work','no',a[3])}${col('Open or running','op',a[4])}`).join('');
+const runs=[["No pretraining (7.55)",7.55,"base"],["E77 NVIDIA's learning rate",7.99,"bad"],["E3 unfiltered Svea pool",7.18,""],["E76 old labels, same recipe",7.16,""],["E38 trusted pool, old labels",6.92,""],["E4 four gold epochs alone",6.73,""],["E60 self-training",6.63,""]];
+const max=8.2;
+document.getElementById('ladder').innerHTML=runs.map(r=>`<div class="row"><span>${r[0]}</span><div class="bar ${r[2]}" style="width:${(r[1]/max*100).toFixed(1)}%"></div><span class="n">${r[1].toFixed(2)} %</span></div>`).join('');
+}
+</script>
+</body>
+</html>
