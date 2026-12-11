@@ -10,9 +10,12 @@ import os
 
 def register() -> None:
     if os.environ.get("COMPILE_ENC") == "1":
-        from radio_compile_fix import register as compile_fix
+        from vllm.model_executor.models import radio
 
-        compile_fix()
+        if not hasattr(radio, "RadioLayer"):  # vLLM from 31 Oct 2026 carries the fix itself (its own RadioLayer)
+            from radio_compile_fix import register as compile_fix
+
+            compile_fix()
     if os.environ.get("ENC_FA4") in ("1", "2"):  # after the compile fix: it wraps the encoder's forward
         from encoder_fa4 import register as encoder_fa4
 
