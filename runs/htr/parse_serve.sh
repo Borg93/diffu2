@@ -24,7 +24,14 @@ export CUDA_VISIBLE_DEVICES=$GPU OMP_NUM_THREADS=${OMP:-4} PYTHONPATH=$PWD/runs/
 FA4_DIR=/mnt/scratch/gabriel/htr/fa4_kernel_code_81444e56e; ON=0
 [ -z "${VENV:-}" ] && [ -f $FA4_DIR/cute/__init__.py ] && { ON=1; [ "${ENC_FA4:-1}" = 1 ] && : "${FA4_CODE:=$FA4_DIR}"; }
 export PYTHONPATH=$PWD/runs/htr/hub/vllm_patches:$PYTHONPATH COMPILE_ENC=${COMPILE_ENC:-$ON} ENC_FA4=${ENC_FA4:-$ON} FA4_CODE=${FA4_CODE:-}
-MODE=0; ENC=false; [ "$COMPILE_ENC" = 1 ] && { MODE=3; ENC=true; export VLLM_CACHE_ROOT=/mnt/scratch/gabriel/htr/vllm_cache_compile_enc; }
+# The compile cache is keyed by vLLM's own source and config, not by a plug-in's: a registered attention class
+# (ENC_FA4=3|4) changes what the compiled encoder layer calls, so it gets a cache of its own. (11 Dec: with one shared
+# cache ENC_FA4=3 loaded the graph compiled for FlashAttention 2 and ran that, 5 % slower, while logging 4.)
+CACHE=/mnt/scratch/gabriel/htr/vllm_cache_compile_enc; case "$ENC_FA4" in 3|4) CACHE=${CACHE}_oot$ENC_FA4;; esac
+# Extra server options (EXTRA: an encoder attention backend or dtype, a draft setting) can change the graph as well,
+# and vLLM's multimodal settings are not part of its cache key: each set of extra options gets its own cache too.
+[ -n "${EXTRA:-}" ] && CACHE=${CACHE}_$(printf %s "$EXTRA" | md5sum | cut -c1-8)
+MODE=0; ENC=false; [ "$COMPILE_ENC" = 1 ] && { MODE=3; ENC=true; export VLLM_CACHE_ROOT=$CACHE; }
 # nvcc lives inside the vLLM environment (a pip package), not on the path: with CUDA_HOME set, vLLM stops reporting the
 # FlashInfer and DeepGEMM kernels as disabled (18 Nov)
 # VENV: another vLLM environment (E99: /mnt/scratch/gabriel/envs/vllm_main holds vLLM main of 11 Dec)

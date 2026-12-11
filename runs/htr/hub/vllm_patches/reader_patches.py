@@ -5,6 +5,9 @@ variable, and with none set nothing is touched.
   ENC_FA4=1|2    FlashAttention 4 for the encoder on an SM120 card (encoder_fa4.py); 2: one page a call
   ENC_FA4=3      the same through a registered subclass of MMEncoderAttention (encoder_fa4_oot.py): vLLM's documented
                  way; replaces no function; under test (11 Dec)
+  ENC_FA4=4      for vLLM from 11 Dec: one registered subclass (encoder_attention_oot.py) that also feeds cuDNN's
+                 attention for this encoder (--mm-encoder-attn-backend FLASHINFER) and lets FP8 encoder attention
+                 start on this card when the server is asked for it (--mm-encoder-attn-dtype fp8)
   FA4_CODE=dir   newer FlashAttention 4 kernel code from a folder (fa4_kernel_code.py): what makes ENC_FA4=1 safe
                  on vLLM of 29 Oct
 """
@@ -32,3 +35,7 @@ def register() -> None:
         from encoder_fa4_oot import register as encoder_fa4_oot
 
         encoder_fa4_oot()
+    if os.environ.get("ENC_FA4") == "4":
+        from encoder_attention_oot import register as encoder_attention_oot
+
+        encoder_attention_oot()
