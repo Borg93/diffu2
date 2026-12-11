@@ -30,7 +30,10 @@ for part in ${PART:-test dev}; do
     dev)
       for r in 1 2; do run base_dev_$r $DEV 64 ""; run lin_dev_$r $DEV 64 "$LIN8"; run both_dev_$r $DEV 64 "$LIN8 $ATTN8"; done
       args=""; for n in base_dev_1 lin_dev_1 both_dev_1 base_dev_2 lin_dev_2 both_dev_2; do f=$O/$n/reads_norepeat_draft16_c64.jsonl; [ -s $f ] && args="$args $n=$f"; done
-      RAY_ENABLE_UV_RUN_RUNTIME_ENV=0 uv run --with rapidfuzz python runs/htr/rlvr/dev_without_tables.py $args 2>&1 | tee -a $O/summary.txt;;
+      RAY_ENABLE_UV_RUN_RUNTIME_ENV=0 uv run --with rapidfuzz python runs/htr/rlvr/dev_without_tables.py $args 2>&1 | tee -a $O/summary.txt
+      # page by page beside the run-to-run noise (the two base runs come first: that pair is the noise)
+      args=""; for n in base_dev_1 base_dev_2 lin_dev_1 lin_dev_2 both_dev_1 both_dev_2; do f=$O/$n/reads_norepeat_draft16_c64.jsonl; [ -s $f ] && args="$args $n=$f"; done
+      RAY_ENABLE_UV_RUN_RUNTIME_ENV=0 uv run --with rapidfuzz --with numpy python runs/htr/hub/pair_dev.py $args 2>&1 | cut -c1-330 | tee -a $O/summary.txt;;
     pool) for r in 1 2; do run base_pool_$r $POOL 128 ""; run both_pool_$r $POOL 128 "$LIN8 $ATTN8"; done;;
   esac
 done
