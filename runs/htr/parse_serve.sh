@@ -5,8 +5,11 @@ cd /home/gabriel/Desktop/diffu2 || exit 1
 # BORROWED=1 allows GPU 0 or 1 for a time Gabriel has said they are free (3 Dec 22:10: until 4 Dec 09:00).
 GPU=${GPU:-2}; case "$GPU" in 2) ;; 0|1) [ "${BORROWED:-0}" = 1 ] || { echo "GPU must be 2 (from 20 Nov GPUs 0 and 1 are other people's; BORROWED=1 only when Gabriel has said one is free)"; exit 1; };; *) echo "GPU must be 2"; exit 1;; esac
 D=${1:-/mnt/scratch/gabriel/htr/serve/parse-more}; DRAFT=${DRAFT:-16}
+# NOREPEAT=10: Transformers' no-repeat rule as a logits processor (runs/htr/hub/logitsprocs/no_repeat_ngram.py, E98);
+# written for vLLM's Model Runner V2, where it also holds for a draft's tokens.
+NOREPEAT=${NOREPEAT:-0}; PROCS=(); [ "$NOREPEAT" != 0 ] && { PROCS=(--logits-processors no_repeat_ngram:NoRepeatNGram); export NO_REPEAT_NGRAM=$NOREPEAT; }
 SPEC=(); [ "$DRAFT" != 0 ] && SPEC=(--speculative-config "{\"method\": \"dflash\", \"model\": \"$D/dflash2\", \"num_speculative_tokens\": $DRAFT}")
-export CUDA_VISIBLE_DEVICES=$GPU OMP_NUM_THREADS=4 PYTHONPATH=/mnt/scratch/gabriel/models/nemotron-3.5-parse-repo/logitsprocs
+export CUDA_VISIBLE_DEVICES=$GPU OMP_NUM_THREADS=4 PYTHONPATH=$PWD/runs/htr/hub/logitsprocs:/mnt/scratch/gabriel/models/nemotron-3.5-parse-repo/logitsprocs
 # nvcc lives inside the vLLM environment (a pip package), not on the path: with CUDA_HOME set, vLLM stops reporting the
 # FlashInfer and DeepGEMM kernels as disabled (18 Nov)
 E=$PWD/packages/htr_train/envs/vllm/.venv; export CUDA_HOME=$E/lib/python3.12/site-packages/nvidia/cu13; export PATH=$CUDA_HOME/bin:$E/bin:$PATH
@@ -15,4 +18,4 @@ exec packages/htr_train/envs/vllm/.venv/bin/vllm serve $D --served-model-name ne
   --no-enable-prefix-caching --mm-processor-cache-gb 4 --enable-chunked-prefill --async-scheduling \
   --attention-config "${ATTN:-{\"backend\": \"FLASH_ATTN\", \"flash_attn_version\": 3\}}" \
   --compilation-config '{"mode": 0, "cudagraph_mode": "FULL_DECODE_ONLY", "cudagraph_capture_sizes": [1, 2, 4, 8, 16, 17, 32, 34, 64, 68, 128, 136, 256, 272, 512, 544, 1024, 1088]}' \
-  "${SPEC[@]}"  # the repository's repetition-stop processor is written for the older runner: this vLLM refuses it (E51)
+  "${SPEC[@]}" "${PROCS[@]}"  # the repository's repetition-stop processor is written for the older runner: this vLLM refuses it (E51)
