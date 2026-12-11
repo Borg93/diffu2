@@ -35,7 +35,7 @@ You need a vLLM build with native Nemotron 3.5 Parse and DFlash2 support (we use
 
 ## Results
 
-Measured on 9 Dec 2026 with the published reader, on its 200 test pages, on one NVIDIA RTX PRO 6000 Blackwell (96 GB) with nothing else on it. vLLM `0.33.0rc1.dev234`, bfloat16, greedy, a fresh server and a warm-up for each row. Pages a second, with the median seconds a page in brackets:
+Measured on 9 Dec 2026 with the published reader, on its 200 test pages, on one NVIDIA RTX PRO 6000 Blackwell (96 GB) with nothing else on it. vLLM `0.33.0rc1.dev234`, bfloat16, greedy, a fresh server and a warm-up for each row, with the request of that time (vLLM's built-in repetition detector). Pages a second, with the median seconds a page in brackets:
 
 | Pages in flight | No draft | Draft, 8 tokens | Draft, 16 tokens | Draft, 32 tokens |
 |---|---|---|---|---|
@@ -43,10 +43,11 @@ Measured on 9 Dec 2026 with the published reader, on its 200 test pages, on one 
 | 8 | 4.18 | 6.17 | 6.37 | **6.43** |
 | 64 | 5.82 | 6.63 | **6.71** | 6.65 |
 
+- **11 Dec 2026, with the reader's logits processor (today's quick start), 16 tokens:** 3.22 (0.29 s), 6.49 and 6.91 pages a second at 1, 8 and 64 pages in flight, against 1.15, 4.30 and 6.05 without a draft; 8.2 of 16 drafted tokens accepted a step. The processor costs no speed.
 - One page at a time the draft makes reading 2.65 times faster at 16 drafted tokens, 2.8 times at 32. Under load the gain is about 1.15 times, because the image stage, not decoding, then sets the pace.
 - 16 drafted tokens is a good setting everywhere; 32 is a little faster one page at a time.
 - The reader accepts on average 8.6 of 16 drafted tokens a step (5.8 of 8, 10.2 of 32).
-- Accuracy does not change: in these runs (the built-in repetition detector) CER on the 198 scored test pages is 6.96 to 7.09 % with or without the draft; with the logits processor it is 5.31 % without and 5.32 % with the draft (195 pages, 11 Dec 2026). Speed with the processor is not measured yet. Without a draft, reading 8 pages at a time instead of 1 already changes 70 of 200 greedy answers slightly (batch shapes); the draft changes no more than that (132 of 200 identical to one-at-a-time without a draft).
+- Accuracy does not change: in these runs (the built-in repetition detector) CER on the 198 scored test pages is 6.96 to 7.09 % with or without the draft; with the logits processor it is 5.25 to 5.33 % without and 5.28 to 5.31 % with the draft (195 pages, 11 Dec 2026). Without a draft, reading 8 pages at a time instead of 1 already changes 70 of 200 greedy answers slightly (batch shapes); the draft changes no more than that (132 of 200 identical to one-at-a-time without a draft).
 
 ## Versions
 

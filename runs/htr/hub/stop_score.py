@@ -10,7 +10,9 @@ truth = {i: t for i, t in truth.items() if i in hf}; chars = sum(len(t) for t in
 WATCH = ["559df35e3633_right", "b071d8c1718e_right", "119e4b1f7578_right"]
 print(f"{'Transformers (no 10-gram twice)':34s} CER {100*sum(L.distance(page_text(hf[i]['raw']), truth[i]) for i in truth)/chars:.2f} %  | watch pages edits", [L.distance(page_text(hf[i]['raw']), truth[i]) for i in WATCH])
 for f in sorted(glob.glob(sys.argv[1] + "/*.jsonl")):
-    r = {x["id"]: x for x in rows(f)}
+    r = {x["id"]: x for x in rows(f) if "raw" in x}
+    if not r:  # not a file of readings (a results table beside them)
+        continue
     e = {i: L.distance(page_text(r[i]["raw"]), truth[i]) for i in truth}
     bad = [(i[:8], r[i]["finish"], r[i]["tokens"]) for i in r if r[i]["finish"] != "stop"]
     rest = sum(e[i] for i in truth if i not in WATCH); c2 = sum(len(truth[i]) for i in truth if i not in WATCH)

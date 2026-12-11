@@ -126,7 +126,7 @@ pre{background:var(--panel);padding:10px 12px;font-size:13px;line-height:1.45;ma
 <tr><td>The same with the draft</td><td class="n">5.32 %</td><td class="n">0</td></tr>
 <tr><td>Transformers (for comparison)</td><td class="n">5.23 %</td><td class="n">0</td></tr>
 </tbody></table>
-<p class="note">The new rule is Transformers' own, written as a plug-in file for vLLM (the model is unchanged). Since 11 Dec it is the default on both Hub cards and in our own serving script. Its effect on speed is not measured yet: that run is queued for when GPU 2 is quiet.</p>
+<p class="note">The new rule is Transformers' own, written as a plug-in file for vLLM (the model is unchanged). Since 11 Dec it is the default on both Hub cards and in our own serving script. It costs no speed: 1.15 pages a second one page at a time with it (1.16 with the old request), 3.22 with the draft, 6.9 under load. Its first version cost a third of the speed one page at a time; rewritten as one GPU kernel it costs nothing (measured 11 Dec on an idle GPU 0).</p>
 </div></div>
 </div></section>
 <section class="band" id="chain"><div class="wrap">

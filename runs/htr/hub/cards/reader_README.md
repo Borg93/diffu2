@@ -120,7 +120,7 @@ A page that ends with `finish_reason == "length"` is incomplete and should be re
 | The processor with the DFlash2 draft | 5.32 % | 0 |
 | Transformers, `no_repeat_ngram_size=10` | 5.23 % | 0 |
 
-The processor is written for vLLM's Model Runner V2 and tested on `0.33.0rc1.dev234` only. A request can set its own length with `"vllm_xargs": {"no_repeat_ngram_size": N}` (0 turns it off). Without the processor, keep the built-in detector in the request (`"repetition_detection": {"min_pattern_size": 4, "max_pattern_size": 120, "min_count": 6}`), or a looping page runs to the token limit.
+The processor is one GPU kernel a step (about 0.02 ms) and costs no measurable speed (see Speed). It is written for vLLM's Model Runner V2 and tested on `0.33.0rc1.dev234` only. A request can set its own length with `"vllm_xargs": {"no_repeat_ngram_size": N}` (0 turns it off). Without the processor, keep the built-in detector in the request (`"repetition_detection": {"min_pattern_size": 4, "max_pattern_size": 120, "min_count": 6}`), or a looping page runs to the token limit.
 
 ### vLLM with the DFlash2 draft
 
@@ -212,22 +212,23 @@ Whole-page CER counts every kind of error. Here are the 195 test pages split by 
 
 ### Speed
 
-The 200 test pages on one NVIDIA RTX PRO 6000 (Blackwell, 96 GB) with nothing else on the card. The reader runs in vLLM (`0.33.0rc1.dev234`, bfloat16, greedy) on a fresh server for each row, measured on 9 Dec 2026 with the request this card showed then (the built-in repetition detector, no processor). Speed with the processor is not measured yet; three of the 200 pages were cut short in these runs, so they read a little fewer tokens. The old pipeline runs as htrflow does, with its batch sizes (YOLO 8 and 16, TrOCR 32), timed after its models are loaded (8 Dec 2026, same card).
+The 200 test pages on one NVIDIA RTX PRO 6000 (Blackwell, 96 GB) with nothing else on the card. The reader runs in vLLM (`0.33.0rc1.dev234`, bfloat16, greedy) from a fresh download of this repository, with the quick start's command and request (the logits processor), on a fresh server for each row, measured on 11 Dec 2026. The old pipeline runs as htrflow does, with its batch sizes (YOLO 8 and 16, TrOCR 32), timed after its models are loaded (8 Dec 2026, same card).
 
 | | Pages in flight | Pages a second | Median seconds a page |
 |---|---|---|---|
 | YOLO + Swedish Lion TrOCR (htrflow 0.2.6) | 25 a batch | 0.64 | 1.56 (batch time / pages) |
-| This model | 1 | 1.13 | 0.84 |
-| This model + DFlash2 draft (16 tokens) | 1 | **2.99** | **0.30** |
-| This model | 8 | 4.18 | 1.83 |
-| This model + DFlash2 draft (16 tokens) | 8 | **6.37** | 1.17 |
-| This model | 64 | 5.82 | 10.2 |
-| This model + DFlash2 draft (16 tokens) | 64 | **6.71** | 9.2 |
+| This model | 1 | 1.15 | 0.82 |
+| This model + DFlash2 draft (16 tokens) | 1 | **3.22** | **0.29** |
+| This model | 8 | 4.30 | 1.76 |
+| This model + DFlash2 draft (16 tokens) | 8 | **6.49** | 1.13 |
+| This model | 64 | 6.05 | 10.1 |
+| This model + DFlash2 draft (16 tokens) | 64 | **6.91** | 9.0 |
 
-- The draft makes one page at a time 2.65 times faster (2.8 times with 32 drafted tokens: 3.15 pages a second). Under load the gain shrinks to 1.15 times, because the image stage, not decoding, then sets the pace.
-- From 64 pages in flight on, the reader is saturated: 128 in flight gives the same throughput.
-- The draft accepts on average 8.6 of its 16 proposed tokens at each step. See [`dflash2/README.md`](dflash2/README.md) for 8 and 32 tokens and for its versions.
-- It does not change accuracy: in these runs vLLM's CER on the 198 scored pages was 6.96 to 7.09 % with or without it; with the logits processor of the quick start it is 5.31 % without and 5.32 % with the draft (195 pages).
+- The draft makes one page at a time 2.8 times faster. Under load the gain shrinks to 1.15 times, because the image stage, not decoding, then sets the pace.
+- From 64 pages in flight on, the reader is saturated: 128 in flight gave the same throughput (9 Dec).
+- The draft accepts on average 8.2 of its 16 proposed tokens at each step. See [`dflash2/README.md`](dflash2/README.md) for 8 and 32 tokens and for its versions.
+- It does not change accuracy: in these runs CER on the 195 scored pages is 5.25 to 5.33 % without the draft and 5.28 to 5.31 % with it (Transformers: 5.23 %). The small spread comes from batching: reading 8 pages at a time instead of 1 changes some greedy answers slightly.
+- The logits processor costs no speed: one page at a time 527 tokens a second with it, 520 with vLLM's built-in detector (which cut three pages short).
 - At every load this model reads pages faster than the old pipeline: from 1.8 times one page at a time to 10 times under load.
 
 <details>
