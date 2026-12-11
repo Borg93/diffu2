@@ -1,0 +1,50 @@
+#!/bin/bash
+# CURATION E99 (11 Dec): FP8 encoder attention against bf16 token by token (trace_compare.py: vLLM's trace replay),
+# behind after_soak5.sh on GPU 0. vLLM main, registered attention class (ENC_FA4=4), compiled encoder, no draft, no
+# no-repeat rule (trace replay refuses logit masks), one page in flight, the 200 test pages:
+#   A  FlashAttention 4: read freely (a_free), then its own tokens forced again (a_replay: the floor, should be ~0)
+#   B  cuDNN FP8 with the scales of after_soak3.sh: A's tokens forced (b_replay)
+# then the two diffs. The card is another user's: the same guard as speed_norepeat.sh (their process appears: our
+# server is stopped at once, exit 3).
+#   bash runs/htr/hub/after_soak6.sh      Results: /mnt/scratch/gabriel/htr/after_soak6/summary.txt
+cd /home/gabriel/Desktop/diffu2 || exit 1
+S=/mnt/scratch/gabriel/htr; O=$S/after_soak6; mkdir -p $O; M=/mnt/scratch/gabriel/envs/vllm_main
+TEST=runs/htr/test_read_old_pipeline/images; SCALES=$S/after_soak3/fp8_scales_pool.json; READER=$S/hub_stage_1211/reader_fastproc
+URL=http://127.0.0.1:8013; GPU=0
+log() { echo "[$(date '+%F %T')] $*" | tee -a $O/summary.txt; }
+uuid=$(nvidia-smi --query-gpu=uuid --format=csv,noheader -i $GPU)
+others() {
+  for pid in $(nvidia-smi --query-compute-apps=gpu_uuid,pid --format=csv,noheader | grep "^$uuid" | cut -d, -f2); do
+    owner=$(ps -o uid= -p "$pid" 2>/dev/null | tr -d ' '); [ -z "$owner" ] || [ "$owner" = "$(id -u)" ] || echo "$pid"
+  done
+}
+give_back() { tmux kill-window -t htr:speedsrv 2>/dev/null; log "another user's process is on GPU $GPU: our server stopped, the run ends here"; exit 3; }
+serve() {  # serve NAME EXTRA
+  while [ "$(nvidia-smi --query-compute-apps=gpu_uuid --format=csv,noheader | grep -c "^$uuid")" -gt 0 ]; do log "GPU $GPU is in use: waiting for a quiet card"; sleep 120; done
+  tmux kill-window -t htr:speedsrv 2>/dev/null; sleep 5
+  tmux new-window -d -t htr -n speedsrv "GPU=$GPU BORROWED=1 PORT=8013 FRACTION=0.5 SEQS=128 DRAFT=0 NOREPEAT=0 COMPILE_ENC=1 ENC_FA4=4 EXTRA='--enable-scale-out --enable-trace-replay $2' VENV=$M FA4_CODE= MMCACHE=0 bash runs/htr/parse_serve.sh $READER 2>&1 | tee $O/serve_$1.log"
+  until curl -s -m 2 $URL/v1/models > /dev/null 2>&1; do
+    sleep 10; tmux list-windows -t htr -F '#W' | grep -q -x speedsrv || { log "FAILED server $1: $(grep -h 'Error' $O/serve_$1.log | tail -n 1 | cut -c1-240)"; exit 1; }
+    [ -n "$(others)" ] && give_back
+  done
+}
+client() {  # client NAME ARGS...
+  name=$1; shift
+  OMP_NUM_THREADS=1 uv run --with httpx python runs/htr/hub/trace_compare.py "$@" > $O/$name.log 2>&1 & pid=$!
+  while kill -0 $pid 2>/dev/null; do [ -n "$(others)" ] && { kill $pid 2>/dev/null; give_back; }; sleep 5; done
+  wait $pid || { log "FAILED $name: $(tail -n 2 $O/$name.log | tr '\n' ' ' | cut -c1-400)"; tmux kill-window -t htr:speedsrv 2>/dev/null; exit 1; }
+  log "$name: $(tail -n 1 $O/$name.log)"
+}
+[ -s $SCALES ] || { log "no scale file: nothing to compare"; exit 1; }
+tmux has-session -t =htr 2>/dev/null || tmux new-session -d -s htr
+serve a ""
+client a_free free $URL $TEST $O/a_free.jsonl
+client a_replay replay $URL $TEST $O/a_free.jsonl $O/a_replay.jsonl
+serve b "--mm-encoder-attn-backend FLASHINFER --mm-encoder-attn-dtype fp8 --mm-encoder-fp8-scale-path $SCALES"
+client b_replay replay $URL $TEST $O/a_free.jsonl $O/b_replay.jsonl
+tmux kill-window -t htr:speedsrv 2>/dev/null
+for pair in "a_free a_replay" "a_free b_replay"; do
+  set -- $pair; echo "== A: $1, B: $2" | tee -a $O/summary.txt
+  uv run --with httpx python runs/htr/hub/trace_compare.py diff $O/$1.jsonl $O/$2.jsonl 2>&1 | tee -a $O/summary.txt
+done
+log "after_soak6 finished"
