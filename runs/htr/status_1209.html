@@ -267,7 +267,7 @@ uv run --with rapidfuzz --with matplotlib \
 <tr><td>Image encoder (GPU)</td><td class="n">123 ms</td><td>27 layers over 11,264 image patches</td></tr>
 <tr><td>Decoding the text (GPU)</td><td class="n">107 ms</td><td>about 430 tokens</td></tr>
 </tbody></table>
-<p class="note">Under load the GPU is 96 to 98 % busy and the encoder alone takes 137 ms a page, so one GPU cannot pass 7.3 pages a second; we read 6.8 to 6.9. Threads, more API processes, no image cache, other attention kernels: none changes that (6.76 to 6.84). Without any repetition guard a token is 9 % faster with no draft and the same with it, but 3 of 200 pages then loop.</p>
+<p class="note">Under load the GPU is 96 to 98 % busy and the encoder alone takes 137 ms a page, so one GPU cannot pass 7.3 pages a second; we read 6.8 to 6.9. Threads, more API processes, no image cache, other attention kernels: none changes that (6.76 to 6.84). Compiling the encoder with torch.compile crashed in our vLLM (a known bug, fixed upstream after our build); with the fix ported it runs and gives about 1 % (6.96 against 6.87). Without any repetition guard a token is 9 % faster with no draft and the same with it, but 3 of 200 pages then loop.</p>
 <h3>The one large lever: page size (not trained at these sizes)</h3>
 <table class="stack"><thead><tr><th>Page height sent to the reader</th><th>1 in flight</th><th>64 in flight</th><th>CER, test pages</th></tr></thead><tbody>
 <tr><td>2,048 (published)</td><td class="n">3.22 p/s</td><td class="n">6.91 p/s</td><td class="n">5.28 to 5.31 %</td></tr>

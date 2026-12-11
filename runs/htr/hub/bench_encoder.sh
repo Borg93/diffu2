@@ -2,6 +2,7 @@
 # CURATION E99: vLLM's stage benchmark of the image pipeline (`vllm bench mm-processor`, docs/benchmarking/cli.md):
 # CPU preprocessing and the encoder's forward pass, on synthetic images of our page size (2048 high, 1394 wide).
 #   GPU=0 NAME=flashinfer bash runs/htr/hub/bench_encoder.sh --mm-encoder-attn-backend FLASHINFER
+#   PLUGINS: a folder of vLLM plug-ins to load (runs/htr/hub/vllm_patches for the compiled encoder).
 #   CC: the compilation config (default: parse_serve.sh's, no torch.compile). SIZE: "(height, width, 1)".
 # The report needs pandas, kept beside the vLLM environment in /mnt/scratch/gabriel/envs/vllm_bench_extra.
 # On GPU 0 or 1 (another person's card, borrowed while idle) it starts only when no process is on the card; a run is
@@ -14,7 +15,7 @@ uuid=$(nvidia-smi --query-gpu=uuid --format=csv,noheader -i $GPU)
 for _ in $(seq 1 12); do [ "$(nvidia-smi --query-compute-apps=gpu_uuid --format=csv,noheader | grep -c "^$uuid")" = 0 ] && break; sleep 5; done
 [ "$GPU" != 2 ] && [ "$(nvidia-smi --query-compute-apps=gpu_uuid --format=csv,noheader | grep -c "^$uuid")" -gt 0 ] && { echo "GPU $GPU is in use: not started"; exit 2; }
 export CUDA_HOME=$E/lib/python3.12/site-packages/nvidia/cu13; export PATH=$CUDA_HOME/bin:$E/bin:$PATH
-PYTHONPATH=/mnt/scratch/gabriel/envs/vllm_bench_extra CUDA_VISIBLE_DEVICES=$GPU OMP_NUM_THREADS=4 timeout 900 $E/bin/vllm bench mm-processor --model $R \
+PYTHONPATH=/mnt/scratch/gabriel/envs/vllm_bench_extra${PLUGINS:+:$PLUGINS} CUDA_VISIBLE_DEVICES=$GPU OMP_NUM_THREADS=4 timeout 900 $E/bin/vllm bench mm-processor --model $R \
   --trust-remote-code --dtype bfloat16 --max-model-len 16384 --gpu-memory-utilization 0.5 --no-enable-prefix-caching \
   --attention-config '{"backend": "FLASH_ATTN", "flash_attn_version": 3}' --compilation-config "$CC" \
   --dataset-name random-mm --num-prompts ${PROMPTS:-40} --num-warmups 5 --random-input-len 8 --output-len 8 \
