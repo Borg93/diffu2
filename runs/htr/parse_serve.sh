@@ -35,10 +35,20 @@ MODE=0; ENC=false; [ "$COMPILE_ENC" = 1 ] && { MODE=3; ENC=true; export VLLM_CAC
 # nvcc lives inside the vLLM environment (a pip package), not on the path: with CUDA_HOME set, vLLM stops reporting the
 # FlashInfer and DeepGEMM kernels as disabled (18 Nov)
 # VENV: another vLLM environment (E99: /mnt/scratch/gabriel/envs/vllm_main holds vLLM main of 11 Dec)
+# CGS: the decode CUDA graphs' sizes in tokens. A decode batch is (pages decoding) x (1 + draft length) tokens and a
+# batch above the largest size runs without a graph (vLLM docs, design/cuda_graphs.md: "If no graph fits ... eager
+# execution"). The fixed list is E50's: 64 pages at draft 16 (1,088 tokens), so 128 in flight or draft 32 left part of
+# the decoding without a graph. CG=seqs (11 Dec, E99, being measured) sizes the graphs for SEQS pages at this DRAFT.
+CGS='[1, 2, 4, 8, 16, 17, 32, 34, 64, 68, 128, 136, 256, 272, 512, 544, 1024, 1088]'
+if [ "${CG:-}" = seqs ]; then
+  q=$((1 + DRAFT)); CGS=
+  for n in 1 2 3 4 6 8 12 16 24 32 48 64 96 128 192 256 ${SEQS:-64}; do [ $n -le ${SEQS:-64} ] && CGS="$CGS $n $((n * q))"; done
+  CGS="[$(printf '%s\n' $CGS | sort -n -u | paste -s -d,)]"
+fi
 E=${VENV:-$PWD/packages/htr_train/envs/vllm/.venv}; export CUDA_HOME=$E/lib/python3.12/site-packages/nvidia/cu13; export PATH=$CUDA_HOME/bin:$E/bin:$PATH
 exec $E/bin/vllm serve $D --served-model-name nemotron-parse --trust-remote-code --host 127.0.0.1 --port ${PORT:-8011} --dtype bfloat16 \
   --max-model-len 16384 --max-num-seqs ${SEQS:-64} --max-num-batched-tokens 32768 --gpu-memory-utilization ${FRACTION:-0.45} \
   --no-enable-prefix-caching --mm-processor-cache-gb ${MMCACHE:-0} --enable-chunked-prefill --async-scheduling \
   --attention-config "${ATTN:-{\"backend\": \"FLASH_ATTN\", \"flash_attn_version\": 3\}}" \
-  --compilation-config "{\"mode\": $MODE, \"compile_mm_encoder\": $ENC, \"cudagraph_mode\": \"FULL_DECODE_ONLY\", \"cudagraph_capture_sizes\": [1, 2, 4, 8, 16, 17, 32, 34, 64, 68, 128, 136, 256, 272, 512, 544, 1024, 1088]}" \
+  --compilation-config "{\"mode\": $MODE, \"compile_mm_encoder\": $ENC, \"cudagraph_mode\": \"FULL_DECODE_ONLY\", \"cudagraph_capture_sizes\": $CGS}" \
   "${SPEC[@]}" "${PROCS[@]}" ${EXTRA:-}  # EXTRA: more server options, split on spaces; the repository's repetition-stop processor is written for the older runner: this vLLM refuses it (E51)

@@ -15,20 +15,25 @@
 # Then base and adapt once on the 200 test pages at 64 in flight for the CER (the draft must not change the reading).
 #   bash runs/htr/hub/after_soak2.sh      Results: /mnt/scratch/gabriel/htr/after_soak2/summary.txt
 cd /home/gabriel/Desktop/diffu2 || exit 1
-S=/mnt/scratch/gabriel/htr; O=$S/after_soak2; mkdir -p $O; NEWCODE=$S/fa4_kernel_code_81444e56e
+S=/mnt/scratch/gabriel/htr; O=$S/after_soak2; mkdir -p $O; M=/mnt/scratch/gabriel/envs/vllm_main
 READER=$S/hub_stage_1211/reader_fastproc
 ADAPT="--speculative-config {\"method\":\"dflash\",\"model\":\"$READER/dflash2\",\"num_speculative_tokens\":16,\"enable_adaptive_verification\":true}"
 ADAPT32="--speculative-config {\"method\":\"dflash\",\"model\":\"$READER/dflash2\",\"num_speculative_tokens\":32,\"enable_adaptive_verification\":true}"
 # (11 Dec 20:05: started in a tmux window in a fixed order, no longer waiting on the queue before)
-run() {  # run NAME CONCS DRAFT PAGES EXTRA
+# 11 Dec 20:25, before it started: (1) on vLLM main with the registered attention class, as after_soak3-6 (the build
+# that has FP8 attention); (2) parse_serve.sh's fixed CUDA-graph list covers 64 pages at draft 16 only, so at 128 in
+# flight every arm decoded partly without a graph, draft 32 from 33 pages up: all arms now run CG=seqs (graphs sized
+# for 128 pages at the arm's draft length), and old64 is base with the fixed list, to measure the list itself.
+run() {  # run NAME CONCS DRAFT PAGES EXTRA [ENVX]
   name=$1
-  env GPU=0 RULES=norepeat DRAFTS=$3 CONCS="$2" PAGES=$4 EXTRA="$5" COMPILE_ENC=1 ENC_FA4=1 FA4_CODE=$NEWCODE READER=$READER OUT=$O/$name bash runs/htr/hub/speed_norepeat.sh > $O/$name.run.log 2>&1
+  env GPU=0 RULES=norepeat DRAFTS=$3 CONCS="$2" PAGES=$4 EXTRA="$5" COMPILE_ENC=1 ENC_FA4=4 VENV=$M FA4_CODE= ENVX="${6-CG=seqs}" READER=$READER OUT=$O/$name bash runs/htr/hub/speed_norepeat.sh > $O/$name.run.log 2>&1
   code=$?
   echo "$name: exit $code faults $(cat $O/$name/serve_*.log 2>/dev/null | grep -c illegal) $(grep -o '"pages_per_s": [0-9.]*\|"tokens_per_s": [0-9.]*' $O/$name/results.jsonl 2>/dev/null | tr '\n' ' ') | spec $(cat $O/$name/spec_*.txt 2>/dev/null | grep -o '[a-z_]*_total{[^}]*} [0-9.e+]*' | sed 's/{[^}]*}//; s/vllm:spec_decode_num_//' | tr '\n' ' ') | $(grep -v '^\s*$' $O/$name/cer.txt 2>/dev/null | tail -n 1 | cut -c1-60)" | tee -a $O/summary.txt
   [ $code = 3 ] && exit 3  # the card was given back
 }
 POOL=$S/soak_pages_2000; TEST=runs/htr/test_read_old_pipeline/images
 for r in 1 2 3; do
+  run old64_$r 128 16 $POOL "" ""
   run base_$r 128 16 $POOL ""
   run adapt_$r 128 16 $POOL "$ADAPT"
   run k8_$r 128 8 $POOL ""
