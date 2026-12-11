@@ -14,7 +14,9 @@ trap resume EXIT
 kill -STOP -- -"$PG" || exit 1
 log "training paused (process group $PG): $*"
 for _ in $(seq 60); do [ "$(nvidia-smi --query-gpu=utilization.gpu --format=csv,noheader,nounits -i 2)" -le 1 ] && break; sleep 2; done
-export GPU=2 PORT=8015 WIN=speedsrv2 IGNORE_PID=$PG FRACTION=0.5
+# WIN: tmux takes a window name as a prefix when no window has exactly that name, so the other queue's
+# `kill-window -t htr:speedsrv` closed a window named speedsrv2 (20:45); this name shares no prefix with it
+export GPU=2 PORT=8015 WIN=two_srv IGNORE_PID=$PG FRACTION=0.5
 for queue in "$@"; do
   mkdir -p $S/$queue; log "$queue starts"
   bash runs/htr/hub/$queue.sh > $S/$queue/queue.log 2>&1; log "$queue ended with exit $?"
