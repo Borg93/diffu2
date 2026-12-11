@@ -8,6 +8,7 @@
 # once and exits 3 (rows read so far are kept; start it again later, there or on GPU 2). On a borrowed card the
 # server takes half the memory (FRACTION 0.5), on GPU 2 speed_all.sh's 0.85.
 # ENVX: more environment for the server, as VAR=value words (11 Dec: VLLM_GPU_SYNC_CHECK=warn, ATTN='{...}').
+# CLIENT=ray_read: the pages are sent by Ray Data (ray_read.py, the production's shape) instead of speed_bench.py.
 # Then the CER of every read (stop_score.py). A row whose reads file is there is not run again.
 #   bash runs/htr/hub/speed_norepeat.sh      Results: /mnt/scratch/gabriel/htr/speed_norepeat/{results.jsonl,cer.txt}
 cd /home/gabriel/Desktop/diffu2 || exit 1
@@ -41,7 +42,7 @@ for draft in ${DRAFTS:-0 16}; do
         sleep 10; tmux list-windows -t htr -F '#W' | grep -q -x speedsrv || { log "FAILED server rule=$rule draft=$draft"; exit 1; }
         [ $BORROWED = 1 ] && [ -n "$(others)" ] && give_back
       done
-      REQUEST="$request" OMP_NUM_THREADS=1 uv run --with httpx python runs/htr/hub/speed_bench.py http://127.0.0.1:8013/v1 $PAGES $reads.part $c $WARM > $O/line.txt 2>>$O/bench.err & bench=$!
+      REQUEST="$request" OMP_NUM_THREADS=1 RAY_ENABLE_UV_RUN_RUNTIME_ENV=0 uv run --with httpx python runs/htr/hub/${CLIENT:-speed_bench}.py http://127.0.0.1:8013/v1 $PAGES $reads.part $c $WARM > $O/line.txt 2>>$O/bench.err & bench=$!
       while kill -0 $bench 2>/dev/null; do
         [ $BORROWED = 1 ] && [ -n "$(others)" ] && { kill $bench 2>/dev/null; give_back; }
         sleep 5
