@@ -18,7 +18,7 @@ export CUDA_VISIBLE_DEVICES=$GPU OMP_NUM_THREADS=${OMP:-4} PYTHONPATH=$PWD/runs/
 # COMPILE_ENC=1: the image encoder's layers compiled by torch.compile (vLLM's compile_mm_encoder; our build needs the
 #   fix of vLLM issue 63414 for it); its compile cache is kept apart.
 # ENC_FA4=1: FlashAttention 4 for the encoder on this card (vLLM's gate refuses it on capability 12.0; the kernel exists).
-export PYTHONPATH=$PWD/runs/htr/hub/vllm_patches:$PYTHONPATH COMPILE_ENC=${COMPILE_ENC:-0} ENC_FA4=${ENC_FA4:-0}
+export PYTHONPATH=$PWD/runs/htr/hub/vllm_patches:$PYTHONPATH COMPILE_ENC=${COMPILE_ENC:-0} ENC_FA4=${ENC_FA4:-0} FA4_CODE=${FA4_CODE:-}
 MODE=0; ENC=false; [ "$COMPILE_ENC" = 1 ] && { MODE=3; ENC=true; export VLLM_CACHE_ROOT=/mnt/scratch/gabriel/htr/vllm_cache_compile_enc; }
 # nvcc lives inside the vLLM environment (a pip package), not on the path: with CUDA_HOME set, vLLM stops reporting the
 # FlashInfer and DeepGEMM kernels as disabled (18 Nov)

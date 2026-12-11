@@ -22,8 +22,8 @@ def register() -> None:
     import os
     import threading
 
-    # ENC_FA4=2: one page a call. Packed pages through this kernel crashed the server (illegal memory access, with
-    # and without the draft, not reproduced outside the server); one page a call is the form that ran 5,400 times.
+    # ENC_FA4=2: one page a call. Packed pages (ENC_FA4=1) fault with the FlashAttention 4 code bundled in vLLM of
+    # 29 Oct (illegal memory access); with FA4_CODE (fa4_kernel_code.py) or vLLM main they are safe and a little faster.
     PER_PAGE = os.environ.get("ENC_FA4") == "2"
     DEBUG = os.environ.get("ENC_FA4_DEBUG")  # a file to log every encoder call's arguments to
 

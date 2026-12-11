@@ -19,3 +19,6 @@ uv pip install -q -p $E/bin/python "flashinfer-jit-cache==0.7.6.post1" --extra-i
 cp $OLD/lib/python3.12/site-packages/vllm/vllm_flash_attn/_vllm_fa2_C.abi3.so $SP/vllm/vllm_flash_attn/_vllm_fa2_C.abi3.so
 ln -sfn libcudart.so.13 $SP/nvidia/cu13/lib/libcudart.so
 uv pip list -p $E/bin/python | grep -i "^vllm \|^torch \|^transformers \|flashinfer-python"
+# The FlashAttention 4 code of this vLLM, for the older vLLM's plug-in (FA4_CODE, vllm_patches/fa4_kernel_code.py)
+D=/mnt/scratch/gabriel/htr/fa4_kernel_code_81444e56e
+[ -d $D ] || { mkdir -p $D && cp -r $SP/vllm/vllm_flash_attn/cute $D/cute && cp $SP/vllm/vllm_flash_attn/flash_attn_interface.py $D/; }
