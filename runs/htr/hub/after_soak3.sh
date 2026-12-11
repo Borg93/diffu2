@@ -15,7 +15,7 @@ cd /home/gabriel/Desktop/diffu2 || exit 1
 S=/mnt/scratch/gabriel/htr; O=$S/after_soak3; mkdir -p $O; M=/mnt/scratch/gabriel/envs/vllm_main
 POOL=$S/soak_pages_2000; TEST=runs/htr/test_read_old_pipeline/images; SCALES=$O/fp8_scales_pool.json
 FP8="--mm-encoder-attn-backend FLASHINFER --mm-encoder-attn-dtype fp8"
-until grep -q "after_soak2 finished" $S/after_soak2/summary.txt 2>/dev/null; do sleep 60; done
+# (11 Dec 20:05: started in a tmux window in a fixed order, no longer waiting on the queue before)
 run() {  # run NAME CONCS PAGES COMPILE VENV MODE FA4_CODE EXTRA
   name=$1
   env GPU=0 RULES=norepeat DRAFTS=16 CONCS="$2" PAGES=$3 COMPILE_ENC=$4 VENV=$5 ENC_FA4=$6 FA4_CODE=$7 EXTRA="$8" READER=$S/hub_stage_1211/reader_fastproc OUT=$O/$name bash runs/htr/hub/speed_norepeat.sh > $O/$name.run.log 2>&1

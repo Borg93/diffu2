@@ -7,13 +7,19 @@
 #   base   draft 16 (as now)
 #   adapt  draft 16 with "enable_adaptive_verification": true (budget from a cost model profiled at start-up)
 #   k8     draft 8
+#   k32    draft 32, and adapt32: draft 32 with adaptive verification. Added 11 Dec 20:10 on reading vLLM's
+#          speculative-decoding pages again: "Set num_speculative_tokens to the checkpoint's block size minus one"
+#          (README, DSpine; lilicorr.md says the same and that other lengths "may degrade acceptance length
+#          unpredictably"). Our draft's config has block_size 33, so the trained length is 32; we serve 16, and 32
+#          was never measured cleanly (register, E50's row).
 # Then base and adapt once on the 200 test pages at 64 in flight for the CER (the draft must not change the reading).
 #   bash runs/htr/hub/after_soak2.sh      Results: /mnt/scratch/gabriel/htr/after_soak2/summary.txt
 cd /home/gabriel/Desktop/diffu2 || exit 1
 S=/mnt/scratch/gabriel/htr; O=$S/after_soak2; mkdir -p $O; NEWCODE=$S/fa4_kernel_code_81444e56e
 READER=$S/hub_stage_1211/reader_fastproc
 ADAPT="--speculative-config {\"method\":\"dflash\",\"model\":\"$READER/dflash2\",\"num_speculative_tokens\":16,\"enable_adaptive_verification\":true}"
-until grep -q "after_soak finished" $S/after_soak/summary.txt 2>/dev/null; do sleep 60; done
+ADAPT32="--speculative-config {\"method\":\"dflash\",\"model\":\"$READER/dflash2\",\"num_speculative_tokens\":32,\"enable_adaptive_verification\":true}"
+# (11 Dec 20:05: started in a tmux window in a fixed order, no longer waiting on the queue before)
 run() {  # run NAME CONCS DRAFT PAGES EXTRA
   name=$1
   env GPU=0 RULES=norepeat DRAFTS=$3 CONCS="$2" PAGES=$4 EXTRA="$5" COMPILE_ENC=1 ENC_FA4=1 FA4_CODE=$NEWCODE READER=$READER OUT=$O/$name bash runs/htr/hub/speed_norepeat.sh > $O/$name.run.log 2>&1
@@ -26,7 +32,11 @@ for r in 1 2 3; do
   run base_$r 128 16 $POOL ""
   run adapt_$r 128 16 $POOL "$ADAPT"
   run k8_$r 128 8 $POOL ""
+  run k32_$r 128 32 $POOL ""
+  run adapt32_$r 128 32 $POOL "$ADAPT32"
 done
 run base_test 64 16 $TEST ""
 run adapt_test 64 16 $TEST "$ADAPT"
+run k32_test 64 32 $TEST ""
+run adapt32_test 64 32 $TEST "$ADAPT32"
 echo "after_soak2 finished $(date '+%F %T')" | tee -a $O/summary.txt
