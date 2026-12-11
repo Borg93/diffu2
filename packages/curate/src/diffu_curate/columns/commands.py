@@ -231,6 +231,26 @@ def quality(
     join_quality(home / "scans.lance", scores)
 
 
+@app.command("page-quality")
+def page_quality(
+    join: Annotated[
+        bool, typer.Option(help="join the scores to train_pages.lance (--no-join: score and print)")
+    ] = True,
+    out: Annotated[
+        Path | None, typer.Option(help="also write the built pages with their scores here (Parquet)")
+    ] = None,
+    home: Home = CURATE,
+) -> None:
+    """Score every built page with the page model and join it as page_quality_bad of train_pages.lance (E91).
+
+    Run with ``uv run --with lightgbm``."""
+    from diffu_curate.columns.page_quality import score_pages
+
+    built = score_pages(home / "train_pages.lance", home / "scans.lance", join=join)
+    if out is not None:
+        built.to_parquet(out)
+
+
 @app.command("vl-describe")
 def vl_describe(
     scans: Annotated[Path, typer.Argument(help="JSON lines, a scan a row with at least image")],
