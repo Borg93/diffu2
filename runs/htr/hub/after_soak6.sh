@@ -42,8 +42,14 @@ client a_free free $URL $TEST $O/a_free.jsonl
 client a_replay replay $URL $TEST $O/a_free.jsonl $O/a_replay.jsonl
 serve b "--mm-encoder-attn-backend FLASHINFER --mm-encoder-attn-dtype fp8 --mm-encoder-fp8-scale-path $SCALES"
 client b_replay replay $URL $TEST $O/a_free.jsonl $O/b_replay.jsonl
+# 21:05: FP8 weights for the encoder's linear layers alone (c) and with FP8 attention (d), after_soak4.sh's finding
+LIN8='--quantization-config {"targets":{"*model_encoder.encoder.layer.*":"fp8_per_tensor"}}'
+serve c "$LIN8"
+client c_replay replay $URL $TEST $O/a_free.jsonl $O/c_replay.jsonl
+serve d "$LIN8 --mm-encoder-attn-backend FLASHINFER --mm-encoder-attn-dtype fp8 --mm-encoder-fp8-scale-path $SCALES"
+client d_replay replay $URL $TEST $O/a_free.jsonl $O/d_replay.jsonl
 tmux kill-window -t htr:=$WIN 2>/dev/null
-for pair in "a_free a_replay" "a_free b_replay"; do
+for pair in "a_free a_replay" "a_free b_replay" "a_free c_replay" "a_free d_replay"; do
   set -- $pair; echo "== A: $1, B: $2" | tee -a $O/summary.txt
   uv run --with httpx python runs/htr/hub/trace_compare.py diff $O/$1.jsonl $O/$2.jsonl 2>&1 | tee -a $O/summary.txt
 done
