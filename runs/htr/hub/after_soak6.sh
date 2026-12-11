@@ -20,8 +20,9 @@ others() {
 }
 give_back() { tmux kill-window -t htr:=$WIN 2>/dev/null; log "another user's process is on GPU $GPU: our server stopped, the run ends here"; exit 3; }
 serve() {  # serve NAME EXTRA
+  # the last server is closed before the wait for a quiet card (21:33: the wait came first and never ended)
+  tmux kill-window -t htr:=$WIN 2>/dev/null; sleep 15
   while [ "$(nvidia-smi --query-compute-apps=gpu_uuid,pid --format=csv,noheader | grep "^$uuid" | grep -c -v -w "${IGNORE_PID:-none}")" -gt 0 ]; do log "GPU $GPU is in use: waiting for a quiet card"; sleep 120; done
-  tmux kill-window -t htr:=$WIN 2>/dev/null; sleep 5
   tmux new-window -d -t htr -n $WIN "GPU=$GPU BORROWED=1 PORT=$PORT FRACTION=0.5 SEQS=128 DRAFT=0 NOREPEAT=0 COMPILE_ENC=1 ENC_FA4=4 EXTRA='--enable-scale-out --enable-trace-replay $2' VENV=$M FA4_CODE= MMCACHE=0 bash runs/htr/parse_serve.sh $READER 2>&1 | tee $O/serve_$1.log"
   until curl -s -m 2 $URL/v1/models > /dev/null 2>&1; do
     sleep 10; tmux list-windows -t htr -F '#W' | grep -q -x $WIN || { log "FAILED server $1: $(grep -h 'Error' $O/serve_$1.log | tail -n 1 | cut -c1-240)"; exit 1; }
