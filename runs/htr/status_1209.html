@@ -109,7 +109,8 @@ pre{background:var(--panel);padding:10px 12px;font-size:13px;line-height:1.45;ma
 <tr><td>Blocks / truth's blocks</td><td class="n">1.04</td><td class="n">1.00</td></tr>
 <tr><td>Box score</td><td class="n">0.813</td><td class="n">0.826</td></tr>
 </tbody></table>
-<p class="note">Reward and character errors move the same way on 511 of 544 changed pages. Two things to mend before the next RL run: the box term gives 62 % of the held-out reward gain at 20 % of the weight, and one table page turned into plain text because class and table markup earn nothing. So: tables out of RL, and judge by CER on the dev books, never by the reward.</p>
+<p class="note">Reward and character errors move the same way on 511 of 544 changed pages. Two things to mend before the next RL run: the box term gives 62 % of the held-out reward gain at 20 % of the weight, and class and table markup earn nothing. So: tables out of RL, and judge by CER on the dev books, never by the reward.</p>
+<p class="note"><b>Tables in the dev set.</b> 20 of the 974 dev pages are tables: the ruled name index of one book. The reader gives 8 of them as a table, before and after RL; the other 12 come out as running text, and those are the pages that showed up as "loops". Without the table pages the dev score is 4.57 % before RL and 4.40 % after; on the 20 table pages 16.7 % and 14.2 %.</p>
 </div><div>
 <h3 style="margin-top:0">Served reader: 7.10 % to 5.31 % (E98)</h3>
 <p>vLLM read the test pages worse than Transformers (7.10 against 5.23 %, 195 pages). The whole gap is three list pages: vLLM's repetition stop ends the answer at a dot leader and the rest of the page is lost.</p>
