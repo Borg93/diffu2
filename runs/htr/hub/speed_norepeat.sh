@@ -7,6 +7,7 @@
 # Then every 20 seconds it looks for another user's process on the card and, when one is there, stops our server at
 # once and exits 3 (rows read so far are kept; start it again later, there or on GPU 2). On a borrowed card the
 # server takes half the memory (FRACTION 0.5), on GPU 2 speed_all.sh's 0.85.
+# ENVX: more environment for the server, as VAR=value words (11 Dec: VLLM_GPU_SYNC_CHECK=warn, ATTN='{...}').
 # Then the CER of every read (stop_score.py). A row whose reads file is there is not run again.
 #   bash runs/htr/hub/speed_norepeat.sh      Results: /mnt/scratch/gabriel/htr/speed_norepeat/{results.jsonl,cer.txt}
 cd /home/gabriel/Desktop/diffu2 || exit 1
@@ -35,7 +36,7 @@ for draft in ${DRAFTS:-0 16}; do
       [ -s $reads ] && continue
       if [ $rule = norepeat ]; then nr=10; request=$NEW; else nr=0; request='{}'; fi
       tmux kill-window -t htr:speedsrv 2>/dev/null; sleep 5
-      tmux new-window -d -t htr -n speedsrv "GPU=$GPU BORROWED=$BORROWED PORT=8013 FRACTION=$FRACTION SEQS=128 DRAFT=$draft NOREPEAT=$nr COMPILE_ENC=${COMPILE_ENC:-0} ENC_FA4=${ENC_FA4:-0} EXTRA='${EXTRA:-}' VENV=${VENV:-} FA4_CODE=${FA4_CODE:-} MMCACHE=${MMCACHE:-0} bash runs/htr/parse_serve.sh $READER 2>&1 | tee $O/serve_${rule}_draft${draft}_c$c.log"
+      tmux new-window -d -t htr -n speedsrv "GPU=$GPU BORROWED=$BORROWED PORT=8013 FRACTION=$FRACTION SEQS=128 DRAFT=$draft NOREPEAT=$nr COMPILE_ENC=${COMPILE_ENC:-0} ENC_FA4=${ENC_FA4:-0} EXTRA='${EXTRA:-}' VENV=${VENV:-} FA4_CODE=${FA4_CODE:-} MMCACHE=${MMCACHE:-0} ${ENVX:-} bash runs/htr/parse_serve.sh $READER 2>&1 | tee $O/serve_${rule}_draft${draft}_c$c.log"
       until curl -s -m 2 http://127.0.0.1:8013/v1/models > /dev/null 2>&1; do
         sleep 10; tmux list-windows -t htr -F '#W' | grep -q -x speedsrv || { log "FAILED server rule=$rule draft=$draft"; exit 1; }
         [ $BORROWED = 1 ] && [ -n "$(others)" ] && give_back
