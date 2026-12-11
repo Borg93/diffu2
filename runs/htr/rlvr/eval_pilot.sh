@@ -61,7 +61,7 @@ if [[ $SKIP != *served* ]]; then
     exit 1
   fi
   echo "== vLLM server of $VIEW on port $PORT (log $OUT/serve.log)"
-  GPU=${GPU:-2} PORT=$PORT DRAFT=0 FRACTION=$FRACTION bash "$REPO/runs/htr/parse_serve.sh" "$VIEW" > "$OUT/serve.log" 2>&1 &
+  NOREPEAT=0 GPU=${GPU:-2} PORT=$PORT DRAFT=0 FRACTION=$FRACTION bash "$REPO/runs/htr/parse_serve.sh" "$VIEW" > "$OUT/serve.log" 2>&1 &
   SERVER=$!
   trap 'kill "$SERVER" 2> /dev/null || true; wait "$SERVER" 2> /dev/null || true' EXIT
   for _ in $(seq 240); do

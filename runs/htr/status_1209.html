@@ -126,7 +126,7 @@ pre{background:var(--panel);padding:10px 12px;font-size:13px;line-height:1.45;ma
 <tr><td>The same with the draft</td><td class="n">5.32 %</td><td class="n">0</td></tr>
 <tr><td>Transformers (for comparison)</td><td class="n">5.23 %</td><td class="n">0</td></tr>
 </tbody></table>
-<p class="note">The new rule is Transformers' own, written as a vLLM logits processor and now in the reader's Hub repository with a note on the card. Its effect on speed is not measured yet: that needs GPU 2 quiet.</p>
+<p class="note">The new rule is Transformers' own, written as a plug-in file for vLLM (the model is unchanged). Since 11 Dec it is the default on both Hub cards and in our own serving script. Its effect on speed is not measured yet: that run is queued for when GPU 2 is quiet.</p>
 </div></div>
 </div></section>
 <section class="band" id="chain"><div class="wrap">

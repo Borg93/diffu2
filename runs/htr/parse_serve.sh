@@ -5,9 +5,10 @@ cd /home/gabriel/Desktop/diffu2 || exit 1
 # BORROWED=1 allows GPU 0 or 1 for a time Gabriel has said they are free (3 Dec 22:10: until 4 Dec 09:00).
 GPU=${GPU:-2}; case "$GPU" in 2) ;; 0|1) [ "${BORROWED:-0}" = 1 ] || { echo "GPU must be 2 (from 20 Nov GPUs 0 and 1 are other people's; BORROWED=1 only when Gabriel has said one is free)"; exit 1; };; *) echo "GPU must be 2"; exit 1;; esac
 D=${1:-/mnt/scratch/gabriel/htr/serve/parse-more}; DRAFT=${DRAFT:-16}
-# NOREPEAT=10: Transformers' no-repeat rule as a logits processor (runs/htr/hub/logitsprocs/no_repeat_ngram.py, E98);
-# written for vLLM's Model Runner V2, where it also holds for a draft's tokens.
-NOREPEAT=${NOREPEAT:-0}; PROCS=(); [ "$NOREPEAT" != 0 ] && { PROCS=(--logits-processors no_repeat_ngram:NoRepeatNGram); export NO_REPEAT_NGRAM=$NOREPEAT; }
+# NOREPEAT=10 (the default since 11 Dec; 0: off): Transformers' no-repeat rule as a logits processor
+# (runs/htr/hub/logitsprocs/no_repeat_ngram.py, E98), written for vLLM's Model Runner V2, where it also holds for a
+# draft's tokens. With it a request needs no repetition_detection and takes repetition penalty 1.0.
+NOREPEAT=${NOREPEAT:-10}; PROCS=(); [ "$NOREPEAT" != 0 ] && { PROCS=(--logits-processors no_repeat_ngram:NoRepeatNGram); export NO_REPEAT_NGRAM=$NOREPEAT; }
 SPEC=(); [ "$DRAFT" != 0 ] && SPEC=(--speculative-config "{\"method\": \"dflash\", \"model\": \"$D/dflash2\", \"num_speculative_tokens\": $DRAFT}")
 export CUDA_VISIBLE_DEVICES=$GPU OMP_NUM_THREADS=4 PYTHONPATH=$PWD/runs/htr/hub/logitsprocs:/mnt/scratch/gabriel/models/nemotron-3.5-parse-repo/logitsprocs
 # nvcc lives inside the vLLM environment (a pip package), not on the path: with CUDA_HOME set, vLLM stops reporting the

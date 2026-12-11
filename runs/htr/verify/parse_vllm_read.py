@@ -10,6 +10,14 @@ import base64, json, os, re, sys, time
 from concurrent.futures import ThreadPoolExecutor
 import httpx
 
+# 11 Dec (E98): the server's no-repeat rule (parse_serve.sh NOREPEAT=10, the default) guards against loops, with
+# repetition penalty 1.0. NOREPEAT=0 here, for a server started without the rule: the request of before (penalty
+# 1.1 and vLLM's repetition detector, which ends a looping answer, and a page with dot leaders, where it stands).
+GUARD = (
+    {"repetition_penalty": 1.0}
+    if os.environ.get("NOREPEAT", "10") != "0"
+    else {"repetition_penalty": 1.1, "repetition_detection": {"min_pattern_size": 4, "max_pattern_size": 120, "min_count": 6}}
+)
 PROMPT = "</s><s><predict_bbox><predict_classes><output_markdown><predict_text_in_pic>"
 LAYOUT = re.compile(r"<(?:x|y)_[0-9.]+>|<class_[A-Za-z-]+>")
 TABLE = re.compile(r"\\begin\{tabular\}\{[^}]*\}|\\end\{tabular\}|\\linebreak\{\}|\\\\| & ")
@@ -33,8 +41,7 @@ client = httpx.Client(timeout=1800, limits=httpx.Limits(max_connections=max(64, 
 
 def read(item):
     page, row, meta = item; started = time.perf_counter()
-    body = {"model": MODEL, "temperature": 0, "max_tokens": 8744, "top_k": 1, "repetition_penalty": 1.1, "skip_special_tokens": False,
-            "repetition_detection": {"min_pattern_size": 4, "max_pattern_size": 120, "min_count": 6},  # vLLM stops a looping page (E51)
+    body = {"model": MODEL, "temperature": 0, "max_tokens": 8744, "top_k": 1, "skip_special_tokens": False, **GUARD,
             "messages": [{"role": "user", "content": [{"type": "text", "text": PROMPT}, {"type": "image_url", "image_url": {"url": "data:image/jpeg;base64," + images[page]}}]}]}
     answer = client.post(f"{URL}/chat/completions", json=body).raise_for_status().json(); choice = answer["choices"][0]; raw = choice["message"]["content"] or ""
     raw = raw.replace("</s>", "").replace("<s>", "").replace("<pad>", "")
