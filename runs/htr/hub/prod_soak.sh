@@ -28,10 +28,10 @@ SMI=$!
 SET=$S/pool_v5_nemotron/pages URLS=http://127.0.0.1:$PORT/v1 uv run -q --with httpx python runs/htr/verify/parse_vllm_pool_read.py $O/reads.jsonl $CONC $LIMIT > $O/client.log 2>&1 &
 CLIENT=$!
 while kill -0 $CLIENT 2>/dev/null; do
-  if [ -n "$(others)" ]; then kill $CLIENT; tmux kill-window -t htr:soaksrv; kill $SMI; log "another user's process is on GPU $GPU: our server stopped at $(wc -l < $O/reads.jsonl) pages"; exit 3; fi
+  if [ -n "$(others)" ]; then kill $CLIENT; tmux kill-window -t htr:=soaksrv; kill $SMI; log "another user's process is on GPU $GPU: our server stopped at $(wc -l < $O/reads.jsonl) pages"; exit 3; fi
   tmux list-windows -t htr -F '#W' | grep -q -x soaksrv || { kill $CLIENT $SMI; log "FAILED: the server went away at $(wc -l < $O/reads.jsonl) pages"; exit 1; }
   sleep 20
 done
 curl -s http://127.0.0.1:$PORT/metrics > $O/metrics_end.txt
-kill $SMI; tmux kill-window -t htr:soaksrv
+kill $SMI; tmux kill-window -t htr:=soaksrv
 log "finished: $(wc -l < $O/reads.jsonl) pages read"

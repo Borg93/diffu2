@@ -28,7 +28,7 @@ others() {  # processes on the card that are not ours
     owner=$(ps -o uid= -p "$pid" 2>/dev/null | tr -d ' '); [ -z "$owner" ] || [ "$owner" = "$(id -u)" ] || echo "$pid"
   done
 }
-give_back() { tmux kill-window -t htr:$WIN 2>/dev/null; log "another user's process is on GPU $GPU: our server stopped, the run ends here"; exit 3; }
+give_back() { tmux kill-window -t htr:=$WIN 2>/dev/null; log "another user's process is on GPU $GPU: our server stopped, the run ends here"; exit 3; }
 while [ "$(nvidia-smi --query-compute-apps=gpu_uuid,pid --format=csv,noheader | grep "^$uuid" | grep -c -v -w "${IGNORE_PID:-none}")" -gt 0 ]; do
   log "GPU $GPU is in use: waiting for a quiet card"; sleep 120
 done
@@ -39,7 +39,7 @@ for draft in ${DRAFTS:-0 16}; do
       reads=$O/reads_${rule}_draft${draft}_c$c.jsonl
       [ -s $reads ] && continue
       if [ $rule = norepeat ]; then nr=10; request=$NEW; else nr=0; request='{}'; fi
-      tmux kill-window -t htr:$WIN 2>/dev/null; sleep 5
+      tmux kill-window -t htr:=$WIN 2>/dev/null; sleep 5
       tmux new-window -d -t htr -n $WIN "GPU=$GPU BORROWED=$BORROWED PORT=$PORT FRACTION=$FRACTION SEQS=128 DRAFT=$draft NOREPEAT=$nr COMPILE_ENC=${COMPILE_ENC:-0} ENC_FA4=${ENC_FA4:-0} EXTRA='${EXTRA:-}' VENV=${VENV:-} FA4_CODE=${FA4_CODE:-} MMCACHE=${MMCACHE:-0} ${ENVX:-} bash runs/htr/parse_serve.sh $READER 2>&1 | tee $O/serve_${rule}_draft${draft}_c$c.log"
       until curl -s -m 2 http://127.0.0.1:$PORT/v1/models > /dev/null 2>&1; do
         sleep 10; tmux list-windows -t htr -F '#W' | grep -q -x $WIN || { log "FAILED server rule=$rule draft=$draft"; exit 1; }
@@ -50,11 +50,11 @@ for draft in ${DRAFTS:-0 16}; do
         [ $BORROWED = 1 ] && [ -n "$(others)" ] && { kill $bench 2>/dev/null; give_back; }
         sleep 5
       done
-      wait $bench || { log "FAILED read rule=$rule draft=$draft c=$c (see $O/bench.err)"; tmux kill-window -t htr:$WIN; exit 1; }
+      wait $bench || { log "FAILED read rule=$rule draft=$draft c=$c (see $O/bench.err)"; tmux kill-window -t htr:=$WIN; exit 1; }
       mv $reads.part $reads; line=$(tail -n 1 $O/line.txt)
       echo "{\"gpu\": $GPU, \"rule\": \"$rule\", \"draft\": $draft, ${line#\{}" | tee -a $R
       curl -s http://127.0.0.1:$PORT/metrics | grep -E '^vllm:spec_decode_num_(accepted|draft)_tokens_total|^vllm:spec_decode_num_drafts_total' > $O/spec_${rule}_draft${draft}_c$c.txt
-      tmux kill-window -t htr:$WIN
+      tmux kill-window -t htr:=$WIN
     done
   done
 done
