@@ -12,15 +12,20 @@ NOREPEAT=${NOREPEAT:-10}; PROCS=(); [ "$NOREPEAT" != 0 ] && { PROCS=(--logits-pr
 SPEC=(); [ "$DRAFT" != 0 ] && SPEC=(--speculative-config "{\"method\": \"dflash\", \"model\": \"$D/dflash2\", \"num_speculative_tokens\": $DRAFT}")
 # OMP: CPU threads for torch in vLLM's processes (4 since E50; vLLM's own advice for serving is 1, see E99)
 export CUDA_VISIBLE_DEVICES=$GPU OMP_NUM_THREADS=${OMP:-4} PYTHONPATH=$PWD/runs/htr/hub/logitsprocs:/mnt/scratch/gabriel/models/nemotron-3.5-parse-repo/logitsprocs
-# COMPILE_ENC=1: the image encoder's layers compiled by torch.compile (vLLM's compile_mm_encoder). Our build needs the
-# fix of vLLM issue 63414 for it, a plug-in in runs/htr/hub/vllm_patches (E99); its compile cache is kept apart.
-MODE=0; ENC=false; [ "${COMPILE_ENC:-0}" = 1 ] && { MODE=3; ENC=true; export PYTHONPATH=$PWD/runs/htr/hub/vllm_patches:$PYTHONPATH VLLM_CACHE_ROOT=/mnt/scratch/gabriel/htr/vllm_cache_compile_enc; }
+# MMCACHE: GB of vLLM's cache of preprocessed pages; 0 since E99 (every page is sent once: 3.49 against 3.34 pages/s
+# one at a time, the same under load).
+# Serving patches, loaded as a vLLM plug-in from runs/htr/hub/vllm_patches and each off unless asked for (E99):
+# COMPILE_ENC=1: the image encoder's layers compiled by torch.compile (vLLM's compile_mm_encoder; our build needs the
+#   fix of vLLM issue 63414 for it); its compile cache is kept apart.
+# ENC_FA4=1: FlashAttention 4 for the encoder on this card (vLLM's gate refuses it on capability 12.0; the kernel exists).
+export PYTHONPATH=$PWD/runs/htr/hub/vllm_patches:$PYTHONPATH COMPILE_ENC=${COMPILE_ENC:-0} ENC_FA4=${ENC_FA4:-0}
+MODE=0; ENC=false; [ "$COMPILE_ENC" = 1 ] && { MODE=3; ENC=true; export VLLM_CACHE_ROOT=/mnt/scratch/gabriel/htr/vllm_cache_compile_enc; }
 # nvcc lives inside the vLLM environment (a pip package), not on the path: with CUDA_HOME set, vLLM stops reporting the
 # FlashInfer and DeepGEMM kernels as disabled (18 Nov)
 E=$PWD/packages/htr_train/envs/vllm/.venv; export CUDA_HOME=$E/lib/python3.12/site-packages/nvidia/cu13; export PATH=$CUDA_HOME/bin:$E/bin:$PATH
 exec packages/htr_train/envs/vllm/.venv/bin/vllm serve $D --served-model-name nemotron-parse --trust-remote-code --host 127.0.0.1 --port ${PORT:-8011} --dtype bfloat16 \
   --max-model-len 16384 --max-num-seqs ${SEQS:-64} --max-num-batched-tokens 32768 --gpu-memory-utilization ${FRACTION:-0.45} \
-  --no-enable-prefix-caching --mm-processor-cache-gb 4 --enable-chunked-prefill --async-scheduling \
+  --no-enable-prefix-caching --mm-processor-cache-gb ${MMCACHE:-0} --enable-chunked-prefill --async-scheduling \
   --attention-config "${ATTN:-{\"backend\": \"FLASH_ATTN\", \"flash_attn_version\": 3\}}" \
   --compilation-config "{\"mode\": $MODE, \"compile_mm_encoder\": $ENC, \"cudagraph_mode\": \"FULL_DECODE_ONLY\", \"cudagraph_capture_sizes\": [1, 2, 4, 8, 16, 17, 32, 34, 64, 68, 128, 136, 256, 272, 512, 544, 1024, 1088]}" \
   "${SPEC[@]}" "${PROCS[@]}" ${EXTRA:-}  # EXTRA: more server options, split on spaces; the repository's repetition-stop processor is written for the older runner: this vLLM refuses it (E51)

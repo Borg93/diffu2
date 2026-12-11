@@ -1,0 +1,2 @@
+[vllm.general_plugins]
+reader_patches = reader_patches:register

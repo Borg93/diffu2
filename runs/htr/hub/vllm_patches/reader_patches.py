@@ -1,0 +1,19 @@
+"""vLLM general plug-in of the HTR reader's serving patches (CURATION E99); each is switched on by an environment
+variable, and with none set nothing is touched.
+
+  COMPILE_ENC=1  torch.compile for the encoder's layers (radio_compile_fix.py; needs compile_mm_encoder in the config)
+  ENC_FA4=1|2    FlashAttention 4 for the encoder on an SM120 card (encoder_fa4.py); 2: one page a call
+"""
+
+import os
+
+
+def register() -> None:
+    if os.environ.get("COMPILE_ENC") == "1":
+        from radio_compile_fix import register as compile_fix
+
+        compile_fix()
+    if os.environ.get("ENC_FA4") in ("1", "2"):  # after the compile fix: it wraps the encoder's forward
+        from encoder_fa4 import register as encoder_fa4
+
+        encoder_fa4()

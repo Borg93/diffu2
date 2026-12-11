@@ -13,7 +13,7 @@ cd /home/gabriel/Desktop/diffu2 || exit 1
 O=${OUT:-/mnt/scratch/gabriel/htr/speed_norepeat}; R=$O/results.jsonl; mkdir -p $O
 GPU=${GPU:-2}; if [ "$GPU" = 2 ]; then BORROWED=0; FRACTION=${FRACTION:-0.85}; else BORROWED=1; FRACTION=${FRACTION:-0.5}; fi
 READER=${READER:-/mnt/scratch/gabriel/htr/hub_stage_1211/reader}  # the Hub repository as downloaded on 11 Dec (the 9 Dec draft; hub_stage_1207 holds the 7 Dec draft)
-PAGES=runs/htr/test_read_old_pipeline/images
+PAGES=${PAGES:-runs/htr/test_read_old_pipeline/images}  # another folder of page images: a soak (its CER lines then say nothing)
 WARM=/mnt/scratch/gabriel/htr/speed_1208/warm
 NEW='{"repetition_penalty": 1.0, "repetition_detection": null, "max_tokens": 4000}'
 log() { echo "[$(date '+%F %T')] $*" | tee -a $O/speed.log; }
@@ -30,12 +30,12 @@ done
 tmux has-session -t =htr 2>/dev/null || tmux new-session -d -s htr
 for draft in ${DRAFTS:-0 16}; do
   for rule in ${RULES:-card norepeat}; do
-    for c in 1 8 64; do
+    for c in ${CONCS:-1 8 64}; do
       reads=$O/reads_${rule}_draft${draft}_c$c.jsonl
       [ -s $reads ] && continue
       if [ $rule = norepeat ]; then nr=10; request=$NEW; else nr=0; request='{}'; fi
       tmux kill-window -t htr:speedsrv 2>/dev/null; sleep 5
-      tmux new-window -d -t htr -n speedsrv "GPU=$GPU BORROWED=$BORROWED PORT=8013 FRACTION=$FRACTION SEQS=128 DRAFT=$draft NOREPEAT=$nr COMPILE_ENC=${COMPILE_ENC:-0} bash runs/htr/parse_serve.sh $READER 2>&1 | tee $O/serve_${rule}_draft${draft}_c$c.log"
+      tmux new-window -d -t htr -n speedsrv "GPU=$GPU BORROWED=$BORROWED PORT=8013 FRACTION=$FRACTION SEQS=128 DRAFT=$draft NOREPEAT=$nr COMPILE_ENC=${COMPILE_ENC:-0} ENC_FA4=${ENC_FA4:-0} EXTRA='${EXTRA:-}' bash runs/htr/parse_serve.sh $READER 2>&1 | tee $O/serve_${rule}_draft${draft}_c$c.log"
       until curl -s -m 2 http://127.0.0.1:8013/v1/models > /dev/null 2>&1; do
         sleep 10; tmux list-windows -t htr -F '#W' | grep -q -x speedsrv || { log "FAILED server rule=$rule draft=$draft"; exit 1; }
         [ $BORROWED = 1 ] && [ -n "$(others)" ] && give_back

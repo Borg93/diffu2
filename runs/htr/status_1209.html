@@ -268,12 +268,14 @@ uv run --with rapidfuzz --with matplotlib \
 <tr><td>Decoding the text (GPU)</td><td class="n">107 ms</td><td>about 430 tokens</td></tr>
 </tbody></table>
 <p class="note">Under load the GPU is 96 to 98 % busy and the encoder alone takes 137 ms a page, so one GPU cannot pass 7.3 pages a second; we read 6.8 to 6.9. Threads, more API processes, no image cache, other attention kernels: none changes that (6.76 to 6.84). Compiling the encoder with torch.compile crashed in our vLLM (a known bug, fixed upstream after our build); with the fix ported it runs and gives about 1 % (6.96 against 6.87). Without any repetition guard a token is 9 % faster with no draft and the same with it, but 3 of 200 pages then loop.</p>
-<h3>The one large lever: page size (not trained at these sizes)</h3>
-<table class="stack"><thead><tr><th>Page height sent to the reader</th><th>1 in flight</th><th>64 in flight</th><th>CER, test pages</th></tr></thead><tbody>
-<tr><td>2,048 (published)</td><td class="n">3.22 p/s</td><td class="n">6.91 p/s</td><td class="n">5.28 to 5.31 %</td></tr>
-<tr><td>1,792</td><td class="n">3.59 p/s</td><td class="n">9.92 p/s</td><td class="n">5.46 to 5.50 %</td></tr>
-<tr><td>1,536</td><td class="n">4.06 p/s</td><td class="n">14.32 p/s</td><td class="n">6.11 to 6.22 %</td></tr>
+<h3>Made faster at the same accuracy (11 Dec, afternoon)</h3>
+<table class="stack"><thead><tr><th>Server</th><th>1 in flight</th><th>8 in flight</th><th>64 in flight</th></tr></thead><tbody>
+<tr><td>As it was</td><td class="n">3.12 p/s</td><td class="n">6.52 p/s</td><td class="n">6.88 p/s</td></tr>
+<tr><td>Newer attention kernel in the encoder</td><td class="n">3.11</td><td class="n">6.68</td><td class="n">7.05</td></tr>
+<tr><td>Faster preprocessing (identical output)</td><td class="n">3.31</td><td class="n">6.48</td><td class="n">6.91</td></tr>
+<tr><td><b>Both, compiled encoder, image cache off</b></td><td class="n"><b>3.49</b></td><td class="n">6.8</td><td class="n"><b>7.22</b></td></tr>
 </tbody></table>
+<p class="note">Error rate unchanged (5.3 %). Under load the limit is the card itself: all three are the 300 W edition and run at 55 to 60 % of their clock when loaded, with attention in the encoder taking 54 % of the GPU's time. The newer attention kernel is switched on by hand for now: with several pages in one call it crashed the server for a reason not yet found; one page a call ran clean on 4,200 pages. A smaller page is faster (9.9 p/s at 1,792 high) but costs accuracy.</p>
 <p class="note">The old pipeline (YOLO + TrOCR, its own batching) read the same 200 pages in 312 seconds after loading: 0.64 pages a second. All on one quiet RTX PRO 6000 (E93).</p>
 <table class="stack"><thead><tr><th>Experiment</th><th>Result</th><th>Verdict</th></tr></thead><tbody>
 <tr><td>E50 NVIDIA's serving settings, tuned</td><td>8 drafted tokens best under load; 256 in flight no faster than 128; image stage 86 % of GPU time</td><td><span class="v ok">worked</span></td></tr>

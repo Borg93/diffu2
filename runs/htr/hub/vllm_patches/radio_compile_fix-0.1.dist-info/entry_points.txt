@@ -1,2 +1,0 @@
-[vllm.general_plugins]
-radio_compile_fix = radio_compile_fix:register
