@@ -16,7 +16,8 @@ Pages a second, DFlash2 draft of 16 tokens, the no-repeat logits processor, gree
 | Model card's quick start (vLLM 0.33 dev, nothing added) | 6.93 | | CER 5.3 % on the test pages |
 | **Step 1: vLLM main + compiled encoder + FlashAttention 4 in the encoder** | 7.33 | 9.32 | the same reads' CER (5.27 to 5.36 %) |
 | Step 2: + FP8 attention in the encoder | 8.25 | 10.34 | running text unchanged; tables not settled |
-| Step 3: + FP8 weights in the encoder's linear layers | 9.43 | 12.08 | running text within noise, leaning worse; table pages less stable |
+| Step 2b: + FP8 weights in the encoder's MLP layers | | 11.35 | running text level with the base |
+| Step 3: + FP8 weights in all the encoder's linear layers | 9.43 | 12.08 | running text within noise, leaning worse; table pages less stable |
 
 **Step 1 is what to run today.** Steps 2 and 3 are measured and described below, with what they cost; they are not
 defaults yet (see "FP8 in the encoder").
@@ -137,6 +138,8 @@ EXTRA="--quantization-config {\"targets\":{\"*model_encoder.encoder.layer.*\":\"
 - **The MLP layers only** (`"*model_encoder.encoder.layer.*.mlp.fc?"`, 54 layers) with FP8 attention: 9.6 pages a
   second on the dev pages (base 7.8, all layers 10.1), better and worse pages level (188 / 203 and 218 / 196), and
   the table page above stays at 22 or 84 edits. The safer half of the gain.
+- The attention projections only (the other 54 layers) are level on running text too (191 / 199 and 186 / 193):
+  each half alone is inside the noise, the lean shows with both.
 - Per-channel scales (`fp8_per_channel`) are as fast as per-tensor and no better in accuracy.
 - Refused by vLLM for this encoder: `mxfp8` (the MLP's width, 4,304, is not divisible by 32) and `fp8_per_block`
   on this driver (a CUDA toolchain error at start).
@@ -158,7 +161,11 @@ more than 20 pages.
 | Sending pages pre-rendered as tensors | page preparation is 0.7 CPU cores at full load; not the limit |
 
 Where the GPU time goes under load (torch profiler, 48 pages at 16 in flight, 6.8 s): encoder attention 3.3 s, the
-encoder's linear layers 1.9 s, its GELU and layer norms 0.3 s; the decoder's attention 0.26 s.
+encoder's linear layers 1.9 s, its GELU and layer norms 0.3 s; the decoder's attention 0.26 s. With the encoder in
+FP8 (5.3 s): attention 2.5 s, linear layers 1.0 s and 0.2 s for quantizing their inputs. What is left is the FP8
+attention kernel itself: alone on the card it takes 48 ms a page for the 27 layers whatever the batch (5, 8 or 16
+pages) and whatever length the pages are padded to (10,240 to 32,768 tokens gave the same time), about 270 TFLOPS.
+On this card the next step is fewer encoder tokens a page or a second card, not another setting.
 
 ## 6. Checking a change before switching it on
 
