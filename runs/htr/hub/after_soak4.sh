@@ -33,9 +33,12 @@ run() {  # run NAME EXTRA ENVX
 }
 run sync_fa4 "" "VLLM_GPU_SYNC_CHECK=warn"
 [ -s $SCALES ] && run sync_fp8 "--mm-encoder-attn-backend FLASHINFER --mm-encoder-attn-dtype fp8 --mm-encoder-fp8-scale-path $SCALES" "VLLM_GPU_SYNC_CHECK=warn"
-QMLP='--quantization-config {"targets":{"encoder.*.mlp.fc?":"fp8_per_tensor"}}'
-QENC='--quantization-config {"targets":{"encoder.model_encoder.encoder.layer.*":"fp8_per_tensor"}}'
-QMX='--quantization-config {"targets":{"encoder.*.mlp.fc?":"mxfp8"}}'
+# 20:55: the first patterns (encoder.*...) matched no layer: vLLM names a layer by its constructor prefix, which
+# starts with a dot here (.encoder.model_encoder...), and its own examples start with *. Checked against
+# is_equal_or_regex_match on the CPU. The summary's kernels column shows whether layers were quantized.
+QMLP='--quantization-config {"targets":{"*model_encoder.encoder.layer.*.mlp.fc?":"fp8_per_tensor"}}'
+QENC='--quantization-config {"targets":{"*model_encoder.encoder.layer.*":"fp8_per_tensor"}}'
+QMX='--quantization-config {"targets":{"*model_encoder.encoder.layer.*.mlp.fc?":"mxfp8"}}'
 B12X="ATTN='{\"backend\":\"B12X\"}'"
 skip=" "
 for r in 1 2 3; do
