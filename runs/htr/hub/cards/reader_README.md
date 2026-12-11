@@ -79,8 +79,11 @@ hf download Gabriel/diffu-nemotron-parse-htr --local-dir ./reader
 PYTHONPATH=./reader/logitsprocs NO_REPEAT_NGRAM=10 vllm serve ./reader \
   --served-model-name nemotron-parse \
   --trust-remote-code \
+  --mm-processor-cache-gb 0 \
   --logits-processors no_repeat_ngram:NoRepeatNGram
 ```
+
+`--mm-processor-cache-gb 0` turns off vLLM's cache of preprocessed images: when every page is sent once it only costs time (3.5 against 3.3 pages a second one at a time).
 
 `logitsprocs/no_repeat_ngram.py` comes with the download. It is a vLLM logits processor with one rule: no 10 output tokens twice in an answer (Transformers' `no_repeat_ngram_size=10`). It keeps the reader from staying in a row of dots or another repeated pattern.
 
@@ -130,6 +133,7 @@ The draft model in `dflash2/` proposes 16 tokens at a time and the reader verifi
 PYTHONPATH=./reader/logitsprocs NO_REPEAT_NGRAM=10 vllm serve ./reader \
   --served-model-name nemotron-parse \
   --trust-remote-code \
+  --mm-processor-cache-gb 0 \
   --logits-processors no_repeat_ngram:NoRepeatNGram \
   --speculative-config '{"method":"dflash","model":"./reader/dflash2","num_speculative_tokens":16}'
 ```
@@ -212,24 +216,43 @@ Whole-page CER counts every kind of error. Here are the 195 test pages split by 
 
 ### Speed
 
-The 200 test pages on one NVIDIA RTX PRO 6000 (Blackwell, 96 GB) with nothing else on the card. The reader runs in vLLM (`0.33.0rc1.dev234`, bfloat16, greedy) from a fresh download of this repository, with the quick start's command and request (the logits processor), on a fresh server for each row, measured on 11 Dec 2026. The old pipeline runs as htrflow does, with its batch sizes (YOLO 8 and 16, TrOCR 32), timed after its models are loaded (8 Dec 2026, same card).
+The 200 test pages on one NVIDIA RTX PRO 6000 (Blackwell, 96 GB) with nothing else on the card. The reader runs in vLLM (`0.33.0rc1.dev234`, bfloat16, greedy) from a fresh download of this repository, with the quick start's command and request (the logits processor, the image cache off), on a fresh server for each row, measured on the evening of 11 Dec 2026 with the preprocessing of that day (see below). The old pipeline runs as htrflow does, with its batch sizes (YOLO 8 and 16, TrOCR 32), timed after its models are loaded (8 Dec 2026, same card).
 
 | | Pages in flight | Pages a second | Median seconds a page |
 |---|---|---|---|
 | YOLO + Swedish Lion TrOCR (htrflow 0.2.6) | 25 a batch | 0.64 | 1.56 (batch time / pages) |
-| This model | 1 | 1.15 | 0.82 |
-| This model + DFlash2 draft (16 tokens) | 1 | **3.22** | **0.29** |
-| This model | 8 | 4.30 | 1.76 |
-| This model + DFlash2 draft (16 tokens) | 8 | **6.49** | 1.13 |
-| This model | 64 | 6.05 | 10.1 |
-| This model + DFlash2 draft (16 tokens) | 64 | **6.91** | 9.0 |
+| This model | 1 | 1.16 | 0.81 |
+| This model + DFlash2 draft (16 tokens) | 1 | **3.36** | **0.28** |
+| This model | 8 | 4.27 | 1.77 |
+| This model + DFlash2 draft (16 tokens) | 8 | **6.53** | 1.14 |
+| This model | 64 | 6.02 | 10.1 |
+| This model + DFlash2 draft (16 tokens) | 64 | **6.93** | 9.0 |
+| The same, with our serving patches (see below) | 64 | 7.30 | 8.6 |
 
-- The draft makes one page at a time 2.8 times faster. Under load the gain shrinks to 1.15 times, because the image stage, not decoding, then sets the pace.
+- The draft makes one page at a time 2.9 times faster. Under load the gain shrinks to 1.15 times, because the image stage, not decoding, then sets the pace.
 - From 64 pages in flight on, the reader is saturated: 128 in flight gave the same throughput (9 Dec).
 - The draft accepts on average 8.2 of its 16 proposed tokens at each step. See [`dflash2/README.md`](dflash2/README.md) for 8 and 32 tokens and for its versions.
-- It does not change accuracy: in these runs CER on the 195 scored pages is 5.25 to 5.33 % without the draft and 5.28 to 5.31 % with it (Transformers: 5.23 %). The small spread comes from batching: reading 8 pages at a time instead of 1 changes some greedy answers slightly.
+- It does not change accuracy: in these runs CER on the 195 scored pages is 5.23 to 5.33 % without the draft and 5.25 to 5.31 % with it (Transformers: 5.23 %). The small spread comes from batching: reading 8 pages at a time instead of 1 changes some greedy answers slightly.
 - The logits processor costs no speed: one page at a time 527 tokens a second with it, 520 with vLLM's built-in detector (which cut three pages short).
 - At every load this model reads pages faster than the old pipeline: from 1.8 times one page at a time to 10 times under load.
+- **Faster preprocessing (11 Dec 2026).** `hf_nemotron_parse_processor.py` now scales and cuts the page into patches through a lookup table: the same numbers bit for bit, 26 ms a page in place of 57 on one CPU thread. A download from before that day reads about 0.2 pages a second slower one page at a time.
+- **Under load the GPU sets the pace.** On this card the image encoder takes most of the GPU's time, and the card runs at its 300 W limit. Two changes inside vLLM gave us 5 to 6 % more under load at the same CER (6.85 pages a second at 8 in flight, 7.30 at 64): the encoder compiled with `torch.compile`, and FlashAttention 4 in the encoder in place of FlashAttention 2. Both are for this card type (compute capability 12.0, where vLLM does not choose FlashAttention 4 by itself) and are not part of this download: see "Serving it faster" below.
+
+#### Serving it faster
+
+What we run for batch reading, and how to set it up, is written out in the project's repository: [docs/SERVING.md](https://github.com/Borg93/diffu2/blob/main/docs/SERVING.md) (the environment, the launcher, a small vLLM plug-in, the clients, and the checks). Measured on the same card on 11 Dec 2026, draft of 16 tokens, a fresh server for each row:
+
+| Setting | 200 test pages, 64 in flight | 2,000 unseen pages, 128 in flight |
+|---|---|---|
+| Quick start above | 6.93 pages a second | |
+| vLLM main of 11 Dec 2026 (`0.35.0rc1.dev833`), encoder compiled, FlashAttention 4 in the encoder | 7.33 | 9.32 |
+| + FP8 attention in the encoder | 8.25 | 10.34 |
+| + FP8 weights in the encoder's linear layers | 9.43 | 12.08 |
+
+- The second row reads with the same CER as the quick start and is what we use.
+- FP8 attention leaves running text unchanged: on 954 dev pages without tables the CER moves by -0.01 points, less than the difference between two servers with the same settings. FP8 weights cost a little (more pages read slightly worse than better) and break one of our 20 dev pages with tables, so neither is our default yet.
+- Under load the image encoder takes about 80 % of the GPU's time, which is why these settings help and the draft's length (8, 16 or 32 tokens) does not: all three read 9.2 to 9.3 pages a second at 128 in flight.
+- Feeding the server from Ray Data costs nothing when one actor keeps all the server's slots full (9.3 pages a second through either client).
 
 <details>
 <summary>More numbers, and how to read them</summary>

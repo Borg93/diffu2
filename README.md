@@ -108,6 +108,12 @@ of the draw settings: [docs/INFERENCE.md](docs/INFERENCE.md), sections 5 and 6; 
 `diffu-reader-set`, which writes pages as fine-tuning sets in the page readers' formats:
 [docs/PIPELINE.md](docs/PIPELINE.md).
 
+## Serving the page reader
+
+The HTR reader ([Gabriel/diffu-nemotron-parse-htr](https://huggingface.co/Gabriel/diffu-nemotron-parse-htr)) in vLLM
+for batch reading, with the settings that were measured to help (9.3 pages a second on one RTX PRO 6000 Blackwell;
+12.1 with the encoder in FP8) and the ones that were not: [docs/SERVING.md](docs/SERVING.md).
+
 ## Earlier models
 
 - [Gabriel/diffu-moss-r6b](https://huggingface.co/Gabriel/diffu-moss-r6b) (run B, 1 MP,
