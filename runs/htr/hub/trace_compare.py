@@ -48,6 +48,7 @@ def read(client: httpx.Client, url: str, image: Path, trace: list[int] | None) -
     params["logprobs"] = 1
     if trace is not None:
         params["trace_decode_token_ids"] = trace
+        params["max_tokens"] = len(trace)  # the replay ends with the trace, also when the trace holds no end token
     request["sampling_params"] = params
     answer = client.post(f"{url}/inference/v1/generate", json=request)
     if answer.status_code != 200:
@@ -85,8 +86,11 @@ def run(mode: str, url: str, images: Path, out: Path, trace_file: str | None, li
 def diff(a_file: str, b_file: str) -> None:
     a = {r["id"]: r for r in rows(a_file)}
     b = {r["id"]: r for r in rows(b_file)}
-    ids = [i for i in a if i in b and a[i]["tokens"] == b[i]["tokens"]]
-    print(f"{len(ids)} pages with the same forced tokens in both files ({len(a)} and {len(b)} pages)")
+    # the replay may be shorter or longer than the trace by its end token: compare the positions both hold
+    both = [i for i in a if i in b]
+    ids = [i for i in both if all(x == y for x, y in zip(a[i]["tokens"], b[i]["tokens"]))]
+    uneven = sum(len(a[i]["tokens"]) != len(b[i]["tokens"]) for i in ids)
+    print(f"{len(ids)} of {len(both)} pages hold the same tokens in both files ({uneven} of them with another length)")
     delta, flips, sure_flips, pages_with_flip, margins = [], 0, 0, 0, []
     for i in ids:
         page_flips = 0
