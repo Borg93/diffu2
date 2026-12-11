@@ -1,0 +1,41 @@
+# CURATION E96, step 2 (11 Dec): the gold fine-tune of the 500,000-page pretraining. selftrain-finetune2's recipe line
+# for line (nemotron_parse_selftrain_finetune2.yaml, E60's reader, 6.63 % on the test pages), from the pretraining's LAST
+# checkpoint (15,625 of 15,625) as E60 took its pretraining's last: the one difference between the two readers is the
+# pretraining's pages (500,000 recipe pages against 139,937 trusted pages). The same gold file, table pages included,
+# so the comparison is fair; scores are given for running-text and table pages apart. Queued by after_tier1_pretrain.sh.
+name: nemotron-parse-selftrain-tier1-finetune
+description: "nemotron-parse-selftrain-tier1-pretrain (500,000 pages) fine-tuned on all GT training pages, selftrain-finetune2's recipe, 1 GPU"
+job:
+  kind: nemotron-parse
+  model: {repo: /home/gabriel/Desktop/diffu2/runs/htr/nemotron-parse-selftrain-tier1-pretrain/output/checkpoint-15625}
+  freeze_vision_encoder: false
+  freeze_adapter: false
+  coordinate_weight: 10.0
+  activation_checkpointing: true
+  bf16: true
+  learning_rate: 5.0e-5
+  epochs: 2
+  global_batch: 32
+  per_device_batch: 4
+  lr_scheduler: cosine
+  warmup_ratio: 0.05
+  weight_decay: 0.01
+  adam_beta1: 0.9
+  adam_beta2: 0.999
+  max_grad_norm: 1.0
+  seed: 42
+  data_seed: 42
+  dataloader_num_workers: 8
+  eval_strategy: steps
+  eval_steps: 250
+  save_strategy: steps
+  save_steps: 250
+  save_total_limit: 14
+  best_by_eval_loss: true
+  per_device_eval_batch_size: 4
+  logging_steps: 10
+  ddp_find_unused_parameters: false
+data:
+  train: [{path: data/htr/nemotron_parse_pages.train.jsonl}]
+  dev: data/htr/nemotron_parse_pages.dev.jsonl
+resources: {gpus_per_node: 1, need_gb: 60, hours: 60}

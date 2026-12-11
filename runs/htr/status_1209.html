@@ -198,7 +198,7 @@ uv run --with rapidfuzz --with matplotlib \
 <li><span class="who me">done 11 Dec</span> The per-page quality score is on all 4.25 million built pages (E91). At the same cut it keeps 2.33 million recipe pages where the scan score kept 2.16 million: 339,000 good pages of bad scans come in, 161,000 bad pages of good scans go out.</li>
 <li><span class="who gpu">GPU 2, ~Sun 13 Dec</span> Step 4 on the new pretrained model (19 h), then step 7: is it better than 6.63 %? This is the main result of the week.</li>
 <li><span class="who you">you</span> If yes: may I run step 5 on it with the three RL ideas (loop-targeted, preference pairs, greedy baseline), 2.5 h each? Tables left out this time.</li>
-<li><span class="who gpu">GPU 2, quiet, 30 min</span> Speed with the no-repeat rule, then the request and speed tables on both cards.</li>
+<li><span class="who gpu">GPU 2, queued</span> Speed with the no-repeat rule runs by itself after the fine-tune; then I update the request and speed tables on both cards.</li>
 <li><span class="who gpu">GPU 2, ~Tue 15 Dec</span> Step 6, a draft for that reader (4 h). Then step 8, on your word.</li>
 <li><span class="who gpu">GPU, 25 min</span> Jev on the 3,651 truth scans, then Jev and the VL captions in the quality score, then rebuild the tiers.</li>
 <li><span class="who you">you</span> The size of the next pretraining (1 million or all 2.16 million pages), and whether it runs on Leonardo. Then I write the Leonardo scripts.</li>
@@ -209,7 +209,7 @@ uv run --with rapidfuzz --with matplotlib \
 <h2>Running now, and when each ends</h2>
 <table class="stack"><thead><tr><th>Job</th><th>Where</th><th>State</th><th>Ends</th></tr></thead><tbody>
 <tr><tr><td>Pretraining on 500,000 recipe pages labelled by our reader (E96)</td><td>GPU 2</td><td>started 9 Dec 19:36; step 6,640 of 15,625 on 11 Dec 08:50, 20 s a step</td><td class="n">~Sun 13 Dec</td></tr>
-<tr><td>Then the gold fine-tune and the test pages for E96</td><td>GPU 2</td><td>queued by hand after the pretraining</td><td class="n">~Mon 14 Dec</td></tr>
+<tr><td>Then the gold fine-tune and the test pages for E96</td><td>GPU 2</td><td>queued 11 Dec: starts by itself when the pretraining ends, then the test and dev pages, the speed run and the captions as filler</td><td class="n">~Mon 14 Dec</td></tr>
 </tbody></table>
 <p class="note">GPU 1 went back to its owner on 10 Dec. The captions (145,900 of 3.05 million done) continue on GPU 2 only when it is free; at one card they need about 12 days in all.</p>
 </div></section>

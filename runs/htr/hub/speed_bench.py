@@ -4,6 +4,7 @@
 
 Warm-up pages (other images, so no test page is cached by the server) are sent first and not timed.
 Prints pages a second, median and p90 seconds a page, output tokens a second; writes one line a page.
+REQUEST='{"repetition_penalty": 1.0, "repetition_detection": null}' changes the request (JSON merged over the card's).
 
 SPEC_PER_PAGE=1 (one page in flight only): vLLM's draft counters are read before and after each page, so each row
 also holds the drafts and accepted tokens of that page (as specbench keeps llama-server's per-request timings; vLLM
@@ -23,10 +24,19 @@ from pathlib import Path
 import httpx
 
 PROMPT = "</s><s><predict_bbox><predict_classes><output_markdown><predict_text_in_pic>"
+# REQUEST: JSON merged over the card's request; a null value takes a key out (E98: another repetition rule)
+OVER = json.loads(os.environ.get("REQUEST", "{}"))
 
 
 def body(image: Path) -> dict:
     data = base64.b64encode(image.read_bytes()).decode()
+    request = _card_request(data)
+    for key in [key for key, value in OVER.items() if value is None]:
+        request.pop(key, None)
+    return request
+
+
+def _card_request(data: str) -> dict:
     return {
         "model": "nemotron-parse",
         "messages": [
@@ -44,7 +54,7 @@ def body(image: Path) -> dict:
         "repetition_penalty": 1.1,
         "skip_special_tokens": False,
         "repetition_detection": {"min_pattern_size": 4, "max_pattern_size": 120, "min_count": 6},
-    }
+    } | {key: value for key, value in OVER.items() if value is not None}
 
 
 SPEC = re.compile(r"^vllm:spec_decode_num_(drafts|draft_tokens|accepted_tokens)_total\{[^}]*\} ([0-9.e+]+)$", re.M)
