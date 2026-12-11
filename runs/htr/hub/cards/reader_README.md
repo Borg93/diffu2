@@ -250,7 +250,7 @@ What we run for batch reading, and how to set it up, is written out in the proje
 | + FP8 weights in the encoder's linear layers | 9.43 | 12.08 |
 
 - The second row reads with the same CER as the quick start and is what we use.
-- FP8 attention leaves running text unchanged: on 954 dev pages without tables the CER moves by -0.01 points, less than the difference between two servers with the same settings. FP8 weights cost a little (more pages read slightly worse than better) and break one of our 20 dev pages with tables, so neither is our default yet.
+- FP8 attention leaves running text unchanged: on 954 dev pages without tables the CER moves by -0.01 points, less than the difference between two servers with the same settings. FP8 weights on every linear layer cost a little (more pages read slightly worse than better) and make some pages with tables less stable; on the MLP layers only they read as the base does at about three quarters of the gain. We have only 20 dev pages with tables, too few to settle it, so neither is our default yet.
 - Under load the image encoder takes about 80 % of the GPU's time, which is why these settings help and the draft's length (8, 16 or 32 tokens) does not: all three read 9.2 to 9.3 pages a second at 128 in flight.
 - Feeding the server from Ray Data costs nothing when one actor keeps all the server's slots full (9.3 pages a second through either client).
 

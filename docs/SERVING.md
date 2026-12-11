@@ -16,7 +16,7 @@ Pages a second, DFlash2 draft of 16 tokens, the no-repeat logits processor, gree
 | Model card's quick start (vLLM 0.33 dev, nothing added) | 6.93 | | CER 5.3 % on the test pages |
 | **Step 1: vLLM main + compiled encoder + FlashAttention 4 in the encoder** | 7.33 | 9.32 | the same reads' CER (5.27 to 5.36 %) |
 | Step 2: + FP8 attention in the encoder | 8.25 | 10.34 | running text unchanged; tables not settled |
-| Step 3: + FP8 weights in the encoder's linear layers | 9.43 | 12.08 | running text within noise; one table page breaks |
+| Step 3: + FP8 weights in the encoder's linear layers | 9.43 | 12.08 | running text within noise, leaning worse; table pages less stable |
 
 **Step 1 is what to run today.** Steps 2 and 3 are measured and described below, with what they cost; they are not
 defaults yet (see "FP8 in the encoder").
@@ -127,14 +127,23 @@ EXTRA="--quantization-config {\"targets\":{\"*model_encoder.encoder.layer.*\":\"
 
 - The pattern must start with `*`: vLLM names layers with a leading dot here, and a pattern that matches nothing
   starts a server that quantizes nothing ("Quantizing 0 layers" in the log).
-- Accuracy on the same dev pages, with FP8 attention: without tables 4.02 % against 3.99 and 4.02 % for two base
-  servers, but about 260 pages read worse and 218 better; on the table pages 13.4 % against 8.9 %, because one page
-  breaks in every run (22 edits to about 355). The first choice changes on 0.59 % of tokens.
+- Accuracy on the same dev pages, with FP8 attention, eight servers on two cards: without tables 4.02 to 4.06 %
+  against 3.99 to 4.14 % for four base servers (inside the noise), but in every run more pages read worse than
+  better (about 250 against 220). The first choice changes on 0.59 % of tokens.
+- Table pages: a few of the 20 have two or three stable readings and small changes in the arithmetic move them from
+  one to another. One page reads with 22, 86 or about 355 edits: the base gave 22 on one card and 86 on the other;
+  all 108 layers in FP8 gave about 355 in six of eight runs. So FP8 weights on every layer make table pages less
+  stable; 20 pages cannot say by how much.
+- **The MLP layers only** (`"*model_encoder.encoder.layer.*.mlp.fc?"`, 54 layers) with FP8 attention: 9.6 pages a
+  second on the dev pages (base 7.8, all layers 10.1), better and worse pages level (188 / 203 and 218 / 196), and
+  the table page above stays at 22 or 84 edits. The safer half of the gain.
+- Per-channel scales (`fp8_per_channel`) are as fast as per-tensor and no better in accuracy.
 - Refused by vLLM for this encoder: `mxfp8` (the MLP's width, 4,304, is not divisible by 32) and `fp8_per_block`
   on this driver (a CUDA toolchain error at start).
 
-So: FP8 attention is safe for running text; FP8 weights have a small cost and are not for pages with tables as they
-are. Which scale layout keeps the tables is being measured (`runs/htr/hub/after_soak11.sh`).
+So: FP8 attention is safe for running text, and FP8 weights on the MLP layers add to it without a visible cost;
+FP8 weights on every layer are the fastest and cost a little. None is the default until table pages are judged on
+more than 20 pages.
 
 ## 5. Measured, no gain: do not spend time here
 
