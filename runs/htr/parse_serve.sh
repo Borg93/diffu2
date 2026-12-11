@@ -14,11 +14,16 @@ SPEC=(); [ "$DRAFT" != 0 ] && SPEC=(--speculative-config "{\"method\": \"dflash\
 export CUDA_VISIBLE_DEVICES=$GPU OMP_NUM_THREADS=${OMP:-4} PYTHONPATH=$PWD/runs/htr/hub/logitsprocs:/mnt/scratch/gabriel/models/nemotron-3.5-parse-repo/logitsprocs
 # MMCACHE: GB of vLLM's cache of preprocessed pages; 0 since E99 (every page is sent once: 3.49 against 3.34 pages/s
 # one at a time, the same under load).
-# Serving patches, loaded as a vLLM plug-in from runs/htr/hub/vllm_patches and each off unless asked for (E99):
+# Serving patches, loaded as a vLLM plug-in from runs/htr/hub/vllm_patches (E99):
 # COMPILE_ENC=1: the image encoder's layers compiled by torch.compile (vLLM's compile_mm_encoder; our build needs the
 #   fix of vLLM issue 63414 for it); its compile cache is kept apart.
 # ENC_FA4=1: FlashAttention 4 for the encoder on this card (vLLM's gate refuses it on capability 12.0; the kernel exists).
-export PYTHONPATH=$PWD/runs/htr/hub/vllm_patches:$PYTHONPATH COMPILE_ENC=${COMPILE_ENC:-0} ENC_FA4=${ENC_FA4:-0} FA4_CODE=${FA4_CODE:-}
+# On by default since 11 Dec (Gabriel's yes; +5 to 6 % pages a second under load, same CER): in the project's own
+# environment, when the folder of newer FlashAttention 4 code is there (FA4_CODE: without it packed pages fault in this
+# vLLM), the encoder is compiled and runs FlashAttention 4. COMPILE_ENC=0 ENC_FA4=0 gives the server as it was.
+FA4_DIR=/mnt/scratch/gabriel/htr/fa4_kernel_code_81444e56e; ON=0
+[ -z "${VENV:-}" ] && [ -f $FA4_DIR/cute/__init__.py ] && { ON=1; [ "${ENC_FA4:-1}" = 1 ] && : "${FA4_CODE:=$FA4_DIR}"; }
+export PYTHONPATH=$PWD/runs/htr/hub/vllm_patches:$PYTHONPATH COMPILE_ENC=${COMPILE_ENC:-$ON} ENC_FA4=${ENC_FA4:-$ON} FA4_CODE=${FA4_CODE:-}
 MODE=0; ENC=false; [ "$COMPILE_ENC" = 1 ] && { MODE=3; ENC=true; export VLLM_CACHE_ROOT=/mnt/scratch/gabriel/htr/vllm_cache_compile_enc; }
 # nvcc lives inside the vLLM environment (a pip package), not on the path: with CUDA_HOME set, vLLM stops reporting the
 # FlashInfer and DeepGEMM kernels as disabled (18 Nov)
