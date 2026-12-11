@@ -14,7 +14,7 @@ DEV=$S/rlvr/data_dev_all/images; SCALES=$S/after_soak3/fp8_scales_pool.json
 STATIC="--mm-encoder-attn-backend FLASHINFER --mm-encoder-attn-dtype fp8 --mm-encoder-fp8-scale-path $SCALES"
 run() {  # run NAME EXTRA
   name=$1
-  env GPU=0 RULES=norepeat DRAFTS=16 CONCS=64 PAGES=$DEV COMPILE_ENC=1 VENV=$M ENC_FA4=4 FA4_CODE="" EXTRA="$2" READER=$S/hub_stage_1211/reader_fastproc OUT=$O/$name bash runs/htr/hub/speed_norepeat.sh > $O/$name.run.log 2>&1
+  env GPU=${GPU:-0} RULES=norepeat DRAFTS=16 CONCS=64 PAGES=$DEV COMPILE_ENC=1 VENV=$M ENC_FA4=4 FA4_CODE="" EXTRA="$2" READER=$S/hub_stage_1211/reader_fastproc OUT=$O/$name bash runs/htr/hub/speed_norepeat.sh > $O/$name.run.log 2>&1
   code=$?
   echo "$name: exit $code faults $(cat $O/$name/serve_*.log 2>/dev/null | grep -c illegal) attention '$(cat $O/$name/serve_*.log 2>/dev/null | grep -o 'encoder attention runs [A-Za-z0-9 ()]*' | sort -u | tr '\n' ';')' $(grep -o '"pages_per_s": [0-9.]*\|"not_stopped": [0-9]*' $O/$name/results.jsonl 2>/dev/null | tr '\n' ' ')" | tee -a $O/summary.txt
   [ $code = 3 ] && exit 3  # the card was given back

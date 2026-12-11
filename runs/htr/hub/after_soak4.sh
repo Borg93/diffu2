@@ -21,7 +21,7 @@ S=/mnt/scratch/gabriel/htr; O=$S/after_soak4; mkdir -p $O; M=/mnt/scratch/gabrie
 TEST=runs/htr/test_read_old_pipeline/images; SCALES=$S/after_soak3/fp8_scales_pool.json
 run() {  # run NAME EXTRA ENVX
   name=$1
-  env GPU=0 RULES=norepeat DRAFTS=16 CONCS=64 PAGES=$TEST COMPILE_ENC=1 VENV=$M ENC_FA4=4 FA4_CODE="" EXTRA="$2" ENVX="$3" READER=$S/hub_stage_1211/reader_fastproc OUT=$O/$name bash runs/htr/hub/speed_norepeat.sh > $O/$name.run.log 2>&1
+  env GPU=${GPU:-0} RULES=norepeat DRAFTS=16 CONCS=64 PAGES=$TEST COMPILE_ENC=1 VENV=$M ENC_FA4=4 FA4_CODE="" EXTRA="$2" ENVX="$3" READER=$S/hub_stage_1211/reader_fastproc OUT=$O/$name bash runs/htr/hub/speed_norepeat.sh > $O/$name.run.log 2>&1
   code=$?
   log=$(ls $O/$name/serve_*.log 2>/dev/null | head -n 1)
   kernels=$(grep -h -A6 'Backends selected for RadioMBart' "$log" 2>/dev/null | grep -E 'linear +\||attention +\|' | awk -F'|' '{gsub(/ +/," ",$2); gsub(/^ +| +$/,"",$3); printf "%s x%s; ", $3, $2}')
