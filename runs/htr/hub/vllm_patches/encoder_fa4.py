@@ -42,11 +42,21 @@ def register() -> None:
                 logger.warning("encoder attention runs FlashAttention 4 (SM120 forward, one split)")
             seen["encoder"] += 1
             if DEBUG:  # with CUDA_LAUNCH_BLOCKING=1: the arguments of a call that faults are in the file
-                q, cu = args[0], kwargs.get("cu_seqlens_q")
+                import torch
+
+                def describe(t):
+                    if not torch.is_tensor(t):
+                        return repr(t)
+                    return (f"{tuple(t.shape)} {t.dtype} {t.device} strides={t.stride()} offset={t.storage_offset()} "
+                            f"ptr={t.data_ptr():#x} storage={t.untyped_storage().nbytes()} contiguous={t.is_contiguous()}")
+
                 with open(DEBUG, "a") as log:
-                    log.write(f"{seen['encoder']} q={tuple(q.shape)} contiguous={q.is_contiguous()} "
-                              f"cu={cu.tolist()} max={kwargs.get('max_seqlen_q')} "
-                              f"out={None if kwargs.get('out') is None else tuple(kwargs['out'].shape)}\n")
+                    log.write(f"{seen['encoder']} cu={kwargs['cu_seqlens_q'].tolist()} stream={torch.cuda.current_stream().cuda_stream:#x} "
+                              f"grad={torch.is_grad_enabled()} inference={torch.is_inference_mode_enabled()}\n")
+                    for i, t in enumerate(args):
+                        log.write(f"    arg{i}: {describe(t)}\n")
+                    for key, t in kwargs.items():
+                        log.write(f"    {key}: {describe(t)}\n")
         elif getattr(inside, "encoder", False) and not seen["other_thread"]:
             seen["other_thread"] = True
             logger.warning("a FlashAttention call inside the encoder was left alone: paged=%s version=%s thread=%s",
