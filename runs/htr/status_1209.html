@@ -254,11 +254,25 @@ uv run --with rapidfuzz --with matplotlib \
 </div></section>
 
 <section class="band" id="speed"><div class="wrap">
-<h2>Speed: vLLM and the draft make it fast; the image stage is now the limit</h2>
+<h2>Speed: the image encoder is the limit (measured 11 Dec)</h2>
 <table class="stack"><thead><tr><th>Pages in flight</th><th>Reader, no draft</th><th>Reader + draft (16)</th><th>Gain from the draft</th></tr></thead><tbody>
-<tr><td>1</td><td class="n">1.12 p/s</td><td class="n">3.07 p/s</td><td class="n">2.7×</td></tr>
-<tr><td>8</td><td class="n">4.08 p/s</td><td class="n">6.27 p/s</td><td class="n">1.5×</td></tr>
-<tr><td>64</td><td class="n">5.94 p/s</td><td class="n">6.74 p/s</td><td class="n">1.13×</td></tr>
+<tr><td>1</td><td class="n">1.15 p/s</td><td class="n">3.22 p/s</td><td class="n">2.8×</td></tr>
+<tr><td>8</td><td class="n">4.30 p/s</td><td class="n">6.49 p/s</td><td class="n">1.5×</td></tr>
+<tr><td>64</td><td class="n">6.05 p/s</td><td class="n">6.91 p/s</td><td class="n">1.14×</td></tr>
+</tbody></table>
+<p class="note">With the no-repeat plug-in, from a fresh download of the published repository, on one quiet RTX PRO 6000.</p>
+<h3>Where the time goes (vLLM's own benchmark and profiler, E99)</h3>
+<table class="stack"><thead><tr><th>One page at a time, with the draft</th><th>Time</th><th>What it is</th></tr></thead><tbody>
+<tr><td>CPU front process</td><td class="n">152 ms</td><td>decode the JPEG, preprocess the page, hand a 34 MB tensor to the engine</td></tr>
+<tr><td>Image encoder (GPU)</td><td class="n">123 ms</td><td>27 layers over 11,264 image patches</td></tr>
+<tr><td>Decoding the text (GPU)</td><td class="n">107 ms</td><td>about 430 tokens</td></tr>
+</tbody></table>
+<p class="note">Under load the GPU is 96 to 98 % busy and the encoder alone takes 137 ms a page, so one GPU cannot pass 7.3 pages a second; we read 6.8 to 6.9. Threads, more API processes, no image cache, other attention kernels: none changes that (6.76 to 6.84). Without any repetition guard a token is 9 % faster with no draft and the same with it, but 3 of 200 pages then loop.</p>
+<h3>The one large lever: page size (not trained at these sizes)</h3>
+<table class="stack"><thead><tr><th>Page height sent to the reader</th><th>1 in flight</th><th>64 in flight</th><th>CER, test pages</th></tr></thead><tbody>
+<tr><td>2,048 (published)</td><td class="n">3.22 p/s</td><td class="n">6.91 p/s</td><td class="n">5.28 to 5.31 %</td></tr>
+<tr><td>1,792</td><td class="n">3.59 p/s</td><td class="n">9.92 p/s</td><td class="n">5.46 to 5.50 %</td></tr>
+<tr><td>1,536</td><td class="n">4.06 p/s</td><td class="n">14.32 p/s</td><td class="n">6.11 to 6.22 %</td></tr>
 </tbody></table>
 <p class="note">The old pipeline (YOLO + TrOCR, its own batching) read the same 200 pages in 312 seconds after loading: 0.64 pages a second. All on one quiet RTX PRO 6000 (E93).</p>
 <table class="stack"><thead><tr><th>Experiment</th><th>Result</th><th>Verdict</th></tr></thead><tbody>

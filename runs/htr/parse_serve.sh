@@ -10,7 +10,8 @@ D=${1:-/mnt/scratch/gabriel/htr/serve/parse-more}; DRAFT=${DRAFT:-16}
 # draft's tokens. With it a request needs no repetition_detection and takes repetition penalty 1.0.
 NOREPEAT=${NOREPEAT:-10}; PROCS=(); [ "$NOREPEAT" != 0 ] && { PROCS=(--logits-processors no_repeat_ngram:NoRepeatNGram); export NO_REPEAT_NGRAM=$NOREPEAT; }
 SPEC=(); [ "$DRAFT" != 0 ] && SPEC=(--speculative-config "{\"method\": \"dflash\", \"model\": \"$D/dflash2\", \"num_speculative_tokens\": $DRAFT}")
-export CUDA_VISIBLE_DEVICES=$GPU OMP_NUM_THREADS=4 PYTHONPATH=$PWD/runs/htr/hub/logitsprocs:/mnt/scratch/gabriel/models/nemotron-3.5-parse-repo/logitsprocs
+# OMP: CPU threads for torch in vLLM's processes (4 since E50; vLLM's own advice for serving is 1, see E99)
+export CUDA_VISIBLE_DEVICES=$GPU OMP_NUM_THREADS=${OMP:-4} PYTHONPATH=$PWD/runs/htr/hub/logitsprocs:/mnt/scratch/gabriel/models/nemotron-3.5-parse-repo/logitsprocs
 # nvcc lives inside the vLLM environment (a pip package), not on the path: with CUDA_HOME set, vLLM stops reporting the
 # FlashInfer and DeepGEMM kernels as disabled (18 Nov)
 E=$PWD/packages/htr_train/envs/vllm/.venv; export CUDA_HOME=$E/lib/python3.12/site-packages/nvidia/cu13; export PATH=$CUDA_HOME/bin:$E/bin:$PATH
@@ -19,4 +20,4 @@ exec packages/htr_train/envs/vllm/.venv/bin/vllm serve $D --served-model-name ne
   --no-enable-prefix-caching --mm-processor-cache-gb 4 --enable-chunked-prefill --async-scheduling \
   --attention-config "${ATTN:-{\"backend\": \"FLASH_ATTN\", \"flash_attn_version\": 3\}}" \
   --compilation-config '{"mode": 0, "cudagraph_mode": "FULL_DECODE_ONLY", "cudagraph_capture_sizes": [1, 2, 4, 8, 16, 17, 32, 34, 64, 68, 128, 136, 256, 272, 512, 544, 1024, 1088]}' \
-  "${SPEC[@]}" "${PROCS[@]}"  # the repository's repetition-stop processor is written for the older runner: this vLLM refuses it (E51)
+  "${SPEC[@]}" "${PROCS[@]}" ${EXTRA:-}  # EXTRA: more server options, split on spaces; the repository's repetition-stop processor is written for the older runner: this vLLM refuses it (E51)
