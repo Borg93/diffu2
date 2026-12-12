@@ -155,11 +155,22 @@ MLP's 54 layers) or the pattern `*model_encoder.encoder.layer.*` (`FP8=all`: all
 | `--api-server-count 4`, 1 against 4 CPU threads | no change |
 | Sending pages pre-rendered as tensors | page preparation is 0.7 CPU cores at full load; not the limit |
 
-Where the GPU time goes under load (torch profiler, 48 pages at 16 in flight, 6.8 s): encoder attention 3.3 s, the
-encoder's linear layers 1.9 s, its GELU and layer norms 0.3 s; the decoder's attention 0.26 s. With the encoder in
-FP8 (5.3 s): attention 2.5 s, linear layers 1.0 s and 0.2 s for quantizing their inputs. What is left is the FP8
-attention kernel itself: alone on the card it takes 48 ms a page for the 27 layers whatever the batch (5, 8 or 16
-pages) and whatever length the pages are padded to (10,240 to 32,768 tokens gave the same time), about 270 TFLOPS.
+Where the GPU time goes under the production's load (torch profiler, 640 pool pages at 128 in flight, read with
+`runs/htr/hub/trace_kernels.py`):
+
+| | default (FP8 attention + MLP) | `FP8=0` |
+|---|---|---|
+| a GPU kernel is running | 98.9 % of 55.7 s | 99.1 % of 67.7 s |
+| encoder attention | 46.1 % (cuDNN FP8) | 50.2 % (FlashAttention 4) |
+| encoder matrix products | 14.3 % FP8 (MLP) + 19.3 % bf16 (attention projections) | 36.5 % bf16 |
+| quantizing to FP8 | about 8 % | none |
+| decoder attention | 4.7 % | 3.9 % |
+| gaps over 1 ms, memory copies | 0.12 s, 0.18 s | 0.14 s, 0.18 s |
+
+The card is GPU-bound in the encoder; nothing waits on the CPU. What is left is the FP8 attention kernel itself:
+alone on the card it takes 48 ms a page for the 27 layers whatever the batch (5, 8 or 16 pages) and whatever length
+the pages are padded to (10,240 to 32,768 tokens gave the same time), about 270 TFLOPS. The Hub's FlashAttention 4
+kernel (`kernels-community/flash-attn4`) times the same as vLLM's own copy (63.5 against 63.6 ms a page).
 On this card the next step is fewer encoder tokens a page or a second card, not another setting.
 
 ## 6. Checking a change before switching it on
