@@ -7,6 +7,34 @@ folder also holds a `run.json` with this entry's facts, beside the trainer's own
 its options, each checkpoint's `state/progress.json` the training settings). How to run them:
 [MOSS_HPC.md](MOSS_HPC.md).
 
+## What works and what does not (12 Dec 2026)
+
+One table of what the tests below have shown, how large each test was, and how sure it is. "Gap": how much nearer a
+drawn page's lines lie to the scribe it was told to follow than to the other scribe, by the writer identifier (real
+pages: +0.174, 23 of 24 above zero). A row is **settled** when the direction is clear at its size, **weak** when the
+test was too small or flawed to rest on.
+
+| Control | Result | Test size | How sure |
+|---|---|---|---|
+| Template: layout, line boxes, text | Works | every drawing since 20 Nov | Settled |
+| Paper sample: paper, tone, look | Works | crossed swaps of 7 Dec, 4 drawings a page | Settled |
+| Whole sample steers the hand, whole pages | Does not: other scribe's sample +0.070, 15 of 24 (own +0.144, 19 of 24) | 24 held-out pages, a different other scribe each | Settled that it is far below a real page; 15 of 24 is not told from chance |
+| Whole sample steers the hand, windows | Unknown: the +0.198 came from a picker that gave most windows one other sample | 8 windows, flawed | Weak; the 48-window test with varied scribes runs 12 Dec |
+| A page drawn in bands at window scale | A little better (+0.043, 6 of 8), not a fix | 8 pages | Weak (small) |
+| A crop per region steers that region's hand (three trainings: crops, ink-only crops, crops named in the prompt) | Does not: -0.110, -0.124, -0.123; 6, 4, 4 of 24 above zero | 24 held-out pages each | Settled |
+| Regions of one page in different hands | Does not: both arrangements come out as one page in its own hand | 2 of 18 pages looked at, not scored | Weak (small, unscored), agrees with the row above |
+| RLVR, one gradient pass through a rank-16 adapter | Does not move the hand: -0.12 to -0.14 over 200 steps; nor on 6 fixed pages with the reward leading | 9-19 regions a group of steps, reward judge only | Settled for this cheap form only; says nothing of RL done as the papers do it |
+| Training loss as a signal | Says nothing: 0.59 to 0.57 while the hand tests do not move | three runs of 1,500 steps | Settled |
+
+**Not yet tried** (from the literature read on 12 Dec, DRaFT 2309.17400, Flow-GRPO 2505.05470, DiffBrush 2508.03256
+and others): the sample's influence turned up at drawing time (running 12 Dec); training with the sample left out part
+of the time, the sample from another page, the other cues dropped often and the loss weighted to the ink; a
+winner-and-loser training on swapped samples; RL that scores the finished page over thousands of steps. The papers'
+methods amplify what a model already does a little, so RL comes after a training that makes the sample read.
+
+**Rule for the tests from here:** 48 held-out items or more, a different other scribe for each, scored and looked at,
+before a result is called settled.
+
 ## What matters now (as of the entries of 20 Nov 2026; the hand and the paper as of 7 Dec)
 
 - **The model** is the sample-above run (`moss/runs/full_above2mp`): a full fine-tune from the released Base at 2 MP,
