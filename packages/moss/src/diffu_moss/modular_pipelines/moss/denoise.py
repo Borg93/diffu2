@@ -1,6 +1,6 @@
 """MOSS-Image's denoising loop: at each noise level the DiT predicts the velocity of the latents from the prompt, and
 under classifier-free guidance from the negative prompt too with some of its blocks skipped; the two are combined in
-fp32 and the scheduler (the Euler sampler or UniPC) steps the latents with it (diffusers' ``Flux3LoopAfterDenoiser``). A
+fp32 and the scheduler (the Euler sampler) steps the latents with it (diffusers' ``Flux3LoopAfterDenoiser``). A
 reference image's latents, for a DiT trained to take them, go into every pass: the reference conditions the look,
 guidance pushes toward the prompt.
 
@@ -155,7 +155,7 @@ class MossDenoiseLoopWrapper(LoopSequentialPipelineBlocks):
     def loop_expected_components(self) -> list[ComponentSpec]:
         return [
             # config-less: the scheduler config is owned by `MossSetTimestepsStep`, whose spec is combined first; the
-            # Euler sampler is MOSS-Image's own, and UniPC may stand in for it (diffu_moss.inference)
+            # Euler sampler is MOSS-Image's own
             ComponentSpec("scheduler", FlowMatchEulerDiscreteScheduler, default_creation_method="from_config"),
             ComponentSpec("transformer", MossTransformer),
         ]

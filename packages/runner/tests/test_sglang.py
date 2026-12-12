@@ -310,8 +310,7 @@ def test_draw_actor_with_the_sglang_engine_keeps_a_page_the_server_refused_as_it
         pytest.param({"precision": Precision.MXFP8}, "precision (", id="precision"),
         pytest.param({"text_encoder_precision": Precision.MXFP8}, "text_encoder_precision (", id="te-precision"),
         pytest.param({"aoti_package": Path("/blocks.pt2")}, "aoti_package (", id="aoti"),
-        pytest.param({"sampler": "unipc"}, "sampler (", id="sampler"),
-        pytest.param({"cache": {"kind": "first_block", "threshold": 0.05}}, "cache (", id="cache"),
+        pytest.param({"cache": {"kind": "taylorseer"}}, "cache (", id="cache"),
         pytest.param({"sampling_shift": 3.0}, "sampling_shift (", id="shift"),
         pytest.param({"reference_guidance_scale": 2.0}, "reference_guidance_scale (", id="reference-guidance"),
         pytest.param({"guidance_stop": 0.5}, "guidance_stop (the server guides every step", id="guidance-stop"),
@@ -330,7 +329,7 @@ def test_draw_settings_with_the_sglang_engine_name_every_setting_they_refuse_at_
     with pytest.raises(ValueError, match=r"cannot draw with compile_blocks \(.*\); guidance_stop \(") as refused:
         DrawSettings(engine=Engine.SGLANG, compile_blocks=True)
 
-    assert "sampler" not in str(refused.value)
+    assert "aoti_package" not in str(refused.value)
 
 
 def test_draw_settings_with_the_sglang_engine_take_guidance_on_every_step_and_the_defaults_otherwise() -> None:

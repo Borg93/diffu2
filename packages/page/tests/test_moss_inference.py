@@ -2,11 +2,10 @@
 option off, the tiny MOSS draws a crop byte for byte as main drew it before them (the DiT reading the whole prompt
 unmasked, its rotary frequencies copied to the device once); MXFP8 in the DiT or the text encoder (emulated on the CPU)
 draws close to bfloat16 but not as it; the joint blocks run from an AOTInductor package built by diffu-moss-aoti, or
-compiled with MXFP8 off and on, close to as they run eagerly; UniPC steps the snapped grid it is given, calling the DiT
-at its levels once a pass a step; each step cache computes the joint blocks only at the steps it does not cache, starts
-every page afresh, and wraps a package's blocks too; MagCache's calibration measures what diffusers' does, pass by pass;
-and refused are MXFP8 on a GPU without it, a package or a step cache
-beside compile_blocks, and a block cache for a model whose unconditional pass skips its first joint block."""
+compiled with MXFP8 off and on, close to as they run eagerly; each step cache computes the joint blocks only at the
+steps it does not cache, starts every page afresh, and wraps a package's blocks too; MagCache's calibration measures
+what diffusers' does, pass by pass; and refused are MXFP8 on a GPU without it, a package beside compile_blocks, and
+MagCache for a model whose unconditional pass skips its first joint block."""
 
 from __future__ import annotations
 
@@ -32,11 +31,9 @@ from diffu_core.repo import ModelIndex
 from diffu_moss import aoti
 from diffu_moss.init import write_moss_repo
 from diffu_moss.modular_pipelines.moss import MossModularPipeline
-from diffu_moss.modular_pipelines.moss.before_denoise import Sampler
 from diffu_moss.mxfp8 import Precision
 from diffu_moss.step_cache import (
     JOINT_BLOCK,
-    FirstBlockCache,
     MagCache,
     MagCacheCalibration,
     StepCache,
@@ -56,7 +53,6 @@ SETTINGS = DrawSettings(steps=2, device="cpu", guidance_scale=None, guidance_sto
 # SHA-256 of its RGB bytes, the same at 1, 2 and 4 threads
 MAIN_DRAWING_SHA256 = "8f19b95b784939f35b2fa415485d23a69e410ec05953c6cdf74f9321a87c8d75"
 CACHED_STEPS = 6  # a step cache's tests: six steps of two passes, the unconditional one skipping block 1 of 3
-FIRST_BLOCK = FirstBlockCache(threshold=10.0)  # past the first step, only the first block runs
 TAYLORSEER = TaylorSeerCache(cache_interval=2, disable_cache_before_step=1)  # whole at steps 0, 2 and 4
 MAGCACHE = MagCache(mag_ratios=(1.0,) * CACHED_STEPS, retention_ratio=0.0)  # whole at 0 and 4: 3 skipped at most
 # Qwen3.5 and the DiT as conftest's tiny MOSS has them, but 32 wide, so that every layer MXFP8 takes fits its blocks
@@ -230,29 +226,9 @@ def test_moss_draws_with_exactly_its_joint_blocks_compiled_close_to_its_eager_dr
     assert _cosine(compiled, eager) > 0.999
 
 
-def test_moss_draws_with_unipc_at_its_grids_levels_one_dit_call_a_pass_a_step(
-    tiny_moss: Path, small_plan: CropPlan
-) -> None:
-    euler_settings = SETTINGS.model_copy(update={"steps": 6})
-    euler = load_pipeline(tiny_moss, crop_blocks, loras={}, settings=euler_settings)
-    _drawn(euler, small_plan, "latents", euler_settings)
-    settings = euler_settings.model_copy(update={"sampler": Sampler.UNIPC})
-    pipe = load_pipeline(tiny_moss, crop_blocks, loras={}, settings=settings)
-    called_at: list[float] = []
-    pipe.transformer.register_forward_pre_hook(lambda module, args: called_at.append(float(args[1])))
-
-    _drawn(pipe, small_plan, "latents", settings)
-
-    levels = euler.scheduler.sigmas.clone()  # the snapped grid's six levels, then 0
-    levels[0] = 1 - 1e-6  # where UniPC starts instead of 1, to keep its log-SNR finite
-    assert pipe.scheduler.sigmas.tolist() == levels.tolist()
-    assert called_at == [timestep for timestep in euler.scheduler.timesteps.tolist() for _ in ("cond", "uncond")]
-
-
 @pytest.mark.parametrize(
     ("cache", "computed"),
     [  # each block's computations in six steps of two passes; the unconditional pass skips block 1
-        pytest.param(FIRST_BLOCK, [12, 1, 2], id="first-block"),
         pytest.param(TAYLORSEER, [6, 3, 6], id="taylorseer"),
         pytest.param(MAGCACHE, [4, 2, 4], id="magcache"),
     ],
@@ -272,7 +248,6 @@ def test_moss_step_cache_computes_the_joint_blocks_only_at_the_steps_it_does_not
 @pytest.mark.parametrize(
     "cache",
     [
-        pytest.param(FIRST_BLOCK, id="first-block"),
         pytest.param(TAYLORSEER, id="taylorseer"),
         pytest.param(MAGCACHE, id="magcache"),
     ],
@@ -294,7 +269,7 @@ def test_moss_step_cache_draws_a_page_after_one_of_another_size_stopped_midway_a
 def test_moss_step_cache_wraps_the_joint_blocks_run_from_their_aoti_package(
     tiny_moss: Path, small_plan: CropPlan, cli_package: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    settings = _cached(FIRST_BLOCK)
+    settings = _cached(MAGCACHE)
     eager = _tensor(load_pipeline(tiny_moss, crop_blocks, loras={}, settings=settings), small_plan, "latents", settings)
     pipe = load_pipeline(
         tiny_moss, crop_blocks, loras={}, settings=settings.model_copy(update={"aoti_package": cli_package})
@@ -312,7 +287,7 @@ def test_moss_step_cache_wraps_the_joint_blocks_run_from_their_aoti_package(
 
     drawn = _tensor(pipe, small_plan, "latents", settings)
 
-    assert (own, packaged) == ([0, 0, 0], [12, 1, 2])  # as eagerly: past the first step, only the first block runs
+    assert (own, packaged) == ([0, 0, 0], [4, 2, 4])  # as eagerly: whole at steps 0 and 4 alone
     assert _cosine(drawn, eager) > 0.999
 
 
@@ -360,17 +335,17 @@ def test_draw_settings_refuse_a_package_beside_compile_blocks() -> None:
 
 def test_draw_settings_take_a_step_cache_beside_compile_blocks() -> None:
     settings = DrawSettings.model_validate(  # as a run's draw.json gives it
-        {"compile_blocks": True, "cache": {"kind": "first_block", "threshold": 0.12, "warmup_steps": 4}}
+        {"compile_blocks": True, "cache": {"kind": "magcache", "mag_ratios": [1.0, 0.9], "threshold": 0.12}}
     )
 
     assert settings.moss_inference.compile_blocks
     assert settings.moss_inference.cache is not None
 
 
-def test_load_pipeline_refuses_a_block_cache_for_a_model_whose_unconditional_pass_skips_its_first_block(
+def test_load_pipeline_refuses_magcache_for_a_model_whose_unconditional_pass_skips_its_first_block(
     tiny_moss_base: Path, tmp_path: Path
 ) -> None:
     write_moss_repo(tmp_path / "model", base=tiny_moss_base, uncond_skip_layers=(0,))
 
     with pytest.raises(ValueError, match=r"a pass of guidance skips the joint blocks \[0\]"):
-        load_pipeline(tmp_path / "model", crop_blocks, loras={}, settings=_cached(FIRST_BLOCK))
+        load_pipeline(tmp_path / "model", crop_blocks, loras={}, settings=_cached(MAGCACHE))

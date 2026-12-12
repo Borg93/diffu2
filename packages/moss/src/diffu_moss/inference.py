@@ -1,8 +1,7 @@
 """How MOSS-Image draws fast: the DiT's joint-block projections and the text encoder's layers in bfloat16 or MXFP8
 (:mod:`diffu_moss.mxfp8`), the joint blocks run as they are, compiled at load (``torch.compile``, diffusers' regional
-compilation) or from an AOTInductor package built ahead of time (:mod:`diffu_moss.aoti`), the sampling grid stepped by
-UniPC, which draws as well in fewer steps (:class:`~diffu_moss.modular_pipelines.moss.before_denoise.Sampler`), and a
-step cache that skips the joint blocks at some steps (:mod:`diffu_moss.step_cache`). :func:`prepare_inference` applies
+compilation) or from an AOTInductor package built ahead of time (:mod:`diffu_moss.aoti`), and a step cache that skips
+the joint blocks at some steps (:mod:`diffu_moss.step_cache`). :func:`prepare_inference` applies
 them to a loaded pipeline: the page pipeline's ``load_pipeline`` calls it, and so does the benchmark
 (:mod:`diffu_moss.bench_inference`). Every option off, the pipeline is left exactly as loaded.
 """
@@ -16,7 +15,7 @@ import torch
 from pydantic import BaseModel, ConfigDict, model_validator
 
 from diffu_moss.aoti import check_package, install_package, read_package
-from diffu_moss.modular_pipelines.moss.before_denoise import Sampler, sampling_sigmas, unipc_sampler
+from diffu_moss.modular_pipelines.moss.before_denoise import sampling_sigmas
 from diffu_moss.mxfp8 import DIT_LINEARS, TEXT_ENCODER_LINEARS, Precision, quantize_linears, supports_mxfp8
 from diffu_moss.step_cache import StepCache, compile_beneath_step_cache, enable_step_cache
 
@@ -35,7 +34,6 @@ class MossInference(BaseModel):
             (:func:`~diffu_moss.step_cache.compile_beneath_step_cache`).
         aoti_package: Run the joint blocks from this AOTInductor package (``diffu-moss-aoti``), built for the
             ``precision`` asked, this GPU's architecture and this torch version; it replaces ``compile_blocks``.
-        sampler: What steps the sampling grid: MOSS-Image's own Euler sampler, or UniPC.
         cache: A step cache over the joint blocks (:data:`diffu_moss.step_cache.StepCache`), or none.
 
     Raises:
@@ -48,7 +46,6 @@ class MossInference(BaseModel):
     text_encoder_precision: Precision = Precision.BF16
     compile_blocks: bool = False
     aoti_package: Path | None = None
-    sampler: Sampler = Sampler.EULER
     cache: StepCache | None = None
 
     @model_validator(mode="after")
@@ -79,8 +76,8 @@ def check_inference(options: MossInference, device: torch.device) -> None:
 def prepare_inference(pipe: MossModularPipeline, options: MossInference, *, steps: int) -> None:
     """``pipe``'s DiT and text encoder (loaded, on their device) set to compute as ``options`` ask, in place, for pages
     of ``steps`` denoising steps (which a step cache may count): the chosen layers quantized to MXFP8 first, the
-    scheduler swapped for UniPC, the joint blocks run from the package or compiled (each block's own forward, beneath
-    a step cache's hooks), then the step cache's hooks set around them.
+    joint blocks run from the package or compiled (each block's own forward, beneath a step cache's hooks), then the
+    step cache's hooks set around them.
 
     Raises:
         ValueError: If the package does not fit the DiT (another precision, width or dtype), or the step cache does
@@ -92,8 +89,6 @@ def prepare_inference(pipe: MossModularPipeline, options: MossInference, *, step
         quantize_linears(pipe.text_encoder, TEXT_ENCODER_LINEARS)
     if options.quantizes and torch.cuda.is_available():
         torch.cuda.empty_cache()  # the bfloat16 weights the quantized layers replaced
-    if options.sampler is Sampler.UNIPC:
-        pipe.update_components(scheduler=unipc_sampler(pipe.scheduler))
     if options.aoti_package is not None:
         install_package(pipe.transformer, options.aoti_package)
     elif options.compile_blocks and options.cache is not None:  # the hooks, set next, wrap the compiled forwards

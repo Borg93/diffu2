@@ -136,7 +136,7 @@ DrawSettingsFile = Annotated[
     Path | None,
     typer.Option(
         "--draw-settings",
-        help="a JSON object of draw settings (DrawSettings fields by name, the speed options among them: sampler, "
+        help="a JSON object of draw settings (DrawSettings fields by name, the speed options among them: "
         "cache, precision, text_encoder_precision, aoti_package) whose values replace the flags'",
     ),
 ]

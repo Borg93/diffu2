@@ -26,9 +26,9 @@ published design, around the released weights, and our own reference training. H
 - `mxfp8.py`, `inference.py`, `step_cache.py`: faster drawing, options of the page pipeline's `DrawSettings`, each
   off by default: `precision` / `text_encoder_precision` `"mxfp8"` (on Blackwell GPUs, the DiT's joint-block
   projections and the text encoder's in MXFP8, OCP MX v1.0 on torch's own `scaled_mm`), `compile_blocks` (the joint
-  blocks compiled), `sampler` `"unipc"` (diffusers' multistep UniPC solver stepping MOSS's snapped grid, for fewer
-  `steps`) and `cache` (diffusers' step caches, FirstBlockCache, TaylorSeer or MagCache, which skip the joint blocks at
-  some steps; `magcache_calibration` measures MagCache's ratios).
+  blocks compiled) and `cache` (diffusers' step caches, TaylorSeer or MagCache, which skip the joint blocks at some
+  steps; `magcache_calibration` measures MagCache's ratios). UniPC and the first-block cache read back worse on
+  Blackwell and were removed on 12 Dec 2026 (docs/INFERENCE.md, section 12).
 - `aoti.py`: `diffu-moss-aoti`, the joint block packaged ahead of time with AOTInductor for one GPU kind and torch
   version (`DrawSettings.aoti_package`), so a worker starts without compiling; `bench_inference.py`: the options'
   speed, memory and agreement with bfloat16 on a GPU. How to use them: [docs/INFERENCE.md](../../docs/INFERENCE.md).

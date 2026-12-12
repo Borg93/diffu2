@@ -236,7 +236,7 @@ three quarters showed no loss.
 | `max_line_cer` | 0.25 | a line the judge reads with a higher character error rate is tagged `unclear` in the labels |
 | `lora_scale` | 1 | how strongly a hand's adapter (`--lora`, section 3) applies: 1 as trained, 0 not at all |
 | `fuse_loras` | false | merge the adapter into the DiT's weights at load: no LoRA matmuls a step, but it can no longer be switched |
-| `sampler`, `cache`, `compile_blocks`, `precision`, `text_encoder_precision`, `aoti_package` | off | the speed options of section 12 |
+| `cache`, `compile_blocks`, `precision`, `text_encoder_precision`, `aoti_package` | off | the speed options of section 12 |
 | `device` | `cuda` | `cpu` only for tests (with `--gpus 0`) |
 
 The settings reach every actor whole: a field the page pipeline gains (such as the precision options of section 12)
@@ -472,8 +472,8 @@ ZeroGPU (half an RTX PRO 6000 Blackwell); nothing is measured on a cluster's Bla
 | Change | Gain | The page |
 |---|---|---|
 | Guidance over the first half of the steps (`guidance_stop: 0.5`, the default since 21 Nov) | 26-27 % less time for a guided page | the same page (ink, lines read back) at guidance 3 and at 2; over the first third a letter lost 4 of 15 lines |
-| UniPC in 16 steps instead of Euler in 28 (`sampler: "unipc"`, `steps: 16`) | 44-47 % less time | read back the same; one word garbled and one page's paper mottled |
-| A first-block step cache on Euler's 28 (`cache: {"kind": "first_block", "threshold": 0.05}`) | 44-47 % less time | read back the same, no fault seen |
+| UniPC in 16 steps instead of Euler in 28 (removed 12 Dec: worse on Blackwell, below) | 44-47 % less time | read back the same; one word garbled and one page's paper mottled |
+| A first-block step cache on Euler's 28, threshold 0.05 (removed 12 Dec: worse on Blackwell, below) | 44-47 % less time | read back the same, no fault seen |
 | Compiled joint blocks (`compile_blocks`) | 1.74 times faster a step (6.75 to 3.88 s), the same memory (33 GB) | the same words in the same hand, strokes placed a little differently (latents' cosine to the eager page 0.984) |
 | The joint blocks from a bfloat16 AOTInductor package (`aoti_package`), a sample on the page | 1.5 times a pass (guided 5.43 to 3.73 s, a page 231 to 160 s; the student 5.68 to 3.78 s); built in 12 s, 3.9 MB; on ZeroGPU a fast page 23 to 14-15 s | the same page by eye, the same lines read (PSNR 33-36 dB) |
 | A student merged into the weights (`fuse_lora`) instead of beside them | 7-10 % faster a page | the same page by eye (PSNR 31-36 dB) for a student of 400 steps at 1e-4; a short weak student rounds away in bfloat16 |
@@ -483,7 +483,8 @@ ZeroGPU (half an RTX PRO 6000 Blackwell); nothing is measured on a cluster's Bla
 | The student's LoRA in bfloat16 (`cast_lora`) | 18-27 % faster a pass | the same page, not the same pixels (PSNR 31-33 dB) |
 | The RMSNorm without its float32 round trip (in the code, nothing to set) | 7-8 % of a pass | the same numbers but for one element in fifty thousand a rounding step off |
 
-The UniPC and step-cache rows are two pages and one seed: not enough to change a default on. A smaller sample is also
+The UniPC and step-cache rows are two pages and one seed; on 40 pages on Blackwell both read back worse (below), and
+both options were removed on 12 Dec 2026 (the code as it was is in the git history). A smaller sample is also
 faster (15-32 % a pass) but the page keeps less of the sample's ink and pen, so the sample is given whole. The demo
 Space runs on ZeroGPU, whose GPU workers refuse `torch.compile`: it builds a package at start-up on its own GPU (one
 long `@spaces.GPU` call, as Hugging Face's ZeroGPU AoTI guide does) and runs every joint block from it. On ZeroGPU the
@@ -503,8 +504,8 @@ every step ([CURATION.md](CURATION.md), E75). What the Spark's rows did not show
 | An AOTInductor package | 58.2 s: no gain over compiling at load |
 | MXFP8 joint blocks | 46.8 s in our pipeline; 0.2-0.8 points worse than bf16 at the same settings, on the edge of what 40 pages show |
 | NVFP4 (torchao) | 41.6 s, the handwriting less legible (4 pages) |
-| UniPC in 16 steps | 33.5 s, 1.7 points worse than Euler's 28, the paper mottled |
-| A first-block step cache (0.06, 0.12, 0.24, with warm-up and a cap on skips) | 24-28 s, 4 points worse |
+| UniPC in 16 steps | 33.5 s, 1.7 points worse than Euler's 28, the paper mottled (removed 12 Dec) |
+| A first-block step cache (0.06, 0.12, 0.24, with warm-up and a cap on skips) | 24-28 s, 4 points worse (removed 12 Dec) |
 | The attention kernel (`--attention`) | cuDNN 1 % faster a page than flash; no exact attention kernel is much faster on sm_120 |
 | Two pages in one call | no gain: the GPU is 99.9 % busy on one page |
 
@@ -533,8 +534,7 @@ a cluster run through its own `--draw-settings`.
 | `text_encoder_precision="mxfp8"` | The same for the text encoder's decoder-layer projections (6.9 B weights: ~10.1 GB instead of ~16.8; the delta rule's two 32-wide gates, the embeddings, norms and vision tower stay bfloat16) | As above |
 | `compile_blocks=True` | The 42 joint blocks compiled once at load (regional `torch.compile`, one full graph, dynamic token count), after any MXFP8 swap, so each layer's input quantization fuses in; the first page pays for the compiling | Any device |
 | `aoti_package=<path>.pt2` | The joint blocks run from a package built ahead of time with AOTInductor: nothing is compiled at load. Refused if it was built for another GPU architecture or torch version (before the model loads), or another precision, width or dtype | One package per GPU kind, torch version and precision (`diffu-moss-aoti`); not with `compile_blocks` |
-| `sampler="unipc"` | diffusers' multistep UniPC solver steps the sampling grid instead of Euler: as good a page in fewer `steps`, one DiT call a pass a step as before | Any device |
-| `cache={"kind": ...}` | A step cache skips the joint blocks at some steps (`diffu_moss.step_cache`): `first_block` (with a `threshold`), `taylorseer`, `magcache`; `magcache_calibration` skips nothing and measures MagCache's ratios | Not with `compile_blocks` |
+| `cache={"kind": ...}` | A step cache skips the joint blocks at some steps (`diffu_moss.step_cache`): `taylorseer`, `magcache`; `magcache_calibration` skips nothing and measures MagCache's ratios. Neither is measured on pages yet (the first-block cache was, and lost: above) | With `compile_blocks`, each block's own forward is compiled beneath the cache |
 
 MXFP8 is meant to run with `compile_blocks` or an `aoti_package`: run eagerly, each layer's input quantization is some
 fifteen small kernels, which can cost more than the faster matmul saves. The text encoder is never compiled, so its
@@ -597,14 +597,13 @@ paper, every line written.
 | A. base, eager | `{"steps": 28, "guidance_scale": 2.0, "guidance_stop": 0.5}` | the reference | - |
 | B. compiled at load | A + `"compile_blocks": true` | 1.74x a step | the same page; the first page slower (compiling) |
 | C. compiled package | A + `"aoti_package": "<home>/models/aoti/moss_bf16.pt2"` | 1.5x a pass, nothing compiled at load | the same page |
-| D. UniPC, 16 steps | B + `"sampler": "unipc", "steps": 16` | 44-47 % less time | a word garbled, mottled paper (seen on the Spark) |
-| E. step cache | A + `"cache": {"kind": "first_block", "threshold": 0.05}` (not with compiling) | 44-47 % less time | faults where steps were skipped |
-| F. MXFP8 DiT, compiled | B + `"precision": "mxfp8"` | 2.41x a step | **known fault:** lighter ink, changed letters |
-| G. MXFP8 text encoder too | F + `"text_encoder_precision": "mxfp8"` | 2.34x, less memory | further off than F |
-| H. guided all the way | A with `"guidance_stop": 1.0` | 26-27 % slower than A | whether A loses anything |
+| D. MXFP8 DiT, compiled | B + `"precision": "mxfp8"` | 2.41x a step | **known fault:** lighter ink, changed letters |
+| E. MXFP8 text encoder too | D + `"text_encoder_precision": "mxfp8"` | 2.34x, less memory | further off than D |
+| F. guided all the way | A with `"guidance_stop": 1.0` | 26-27 % slower than A | whether A loses anything |
 
-Not testable yet: NVFP4 (no code), an MXFP8 package (fails at run time), the attention kernel (`--attention` of
-`diffu-run` only) and the fast mode's student (the Space's fast mode, section 11). Report each test's seconds a page,
+UniPC and the first-block step cache, on this list until 12 Dec, read back worse on Blackwell and were removed. Not
+testable this way: an MXFP8 package (fails at run time), the attention kernel (`--attention` of `diffu-run` only) and
+the fast mode's student (the Space's fast mode, section 11). Report each test's seconds a page,
 the peak memory (`nvidia-smi`), and the card, driver, CUDA and torch versions, into [MOSS_RUNS.md](MOSS_RUNS.md) and
 the table of section 11.
 
@@ -859,7 +858,7 @@ diffu-run --jobs /data/runs/example.jsonl --draw-settings /data/runs/draw.json \
   request sent by hand, byte for byte.
 - **What the draw settings may hold.** The server's request carries the steps and the guidance scale and nothing
   else of how a page is drawn, so with `"engine": "sglang"` these are refused, each by name: `compile_blocks`,
-  `precision`, `text_encoder_precision`, `aoti_package`, `sampler`, `cache`, `sampling_shift`,
+  `precision`, `text_encoder_precision`, `aoti_package`, `cache`, `sampling_shift`,
   `reference_guidance_scale`, `fuse_loras`, `repair_passes`, and a `guidance_stop` other than 1 (the server guides
   every step; the default is still 0.5, so write `"guidance_stop": 1.0`). `--lora` is refused too: the server draws
   with the model it serves.

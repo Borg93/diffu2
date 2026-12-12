@@ -42,7 +42,6 @@ from diffu_moss.adapters import fuse_adapters, load_adapters, read_adapter
 from diffu_moss.inference import MossInference, check_inference, prepare_inference
 from diffu_moss.latents import encode_latents
 from diffu_moss.modular_pipelines.moss import MossAutoBlocks, MossModularPipeline
-from diffu_moss.modular_pipelines.moss.before_denoise import Sampler
 from diffu_moss.modular_pipelines.moss.denoise import GUIDANCE_SCALE as MOSS_GUIDANCE_SCALE
 from diffu_moss.mxfp8 import Precision
 from diffu_moss.step_cache import StepCache
@@ -207,15 +206,11 @@ class DrawSettings(BaseModel):
         aoti_package: Run the DiT's joint blocks from this AOTInductor package (``diffu-moss-aoti``), built
             for ``precision``, this GPU's architecture and this torch version (any other is refused); instead of
             ``compile_blocks``. A run with LoRAs must fuse them first.
-        sampler: What steps the sampling grid: ``euler``, MOSS-Image's own sampler, or ``unipc``, diffusers'
-            multistep UniPC solver, which draws as well in fewer ``steps``. Either calls the DiT once a pass a step, at
-            the grid's levels.
         cache: A step cache that skips the DiT's joint blocks at some steps
-            (:mod:`diffu_moss.step_cache`), by ``kind``: ``{"kind": "first_block", "threshold": 0.05}``,
-            ``{"kind": "taylorseer", "cache_interval": 5, "disable_cache_before_step": 3}``, ``{"kind": "magcache",
-            "mag_ratios": [...]}``, or ``{"kind": "magcache_calibration", "ratios_file": ...}``, which skips nothing
-            and measures MagCache's ratios for this sampler and these ``steps``. The first-block cache also takes
-            ``warmup_steps`` (a pass's first steps always computed) and ``max_skipped_in_a_row``.
+            (:mod:`diffu_moss.step_cache`), by ``kind``: ``{"kind": "taylorseer", "cache_interval": 5,
+            "disable_cache_before_step": 3}``, ``{"kind": "magcache", "mag_ratios": [...]}``, or ``{"kind":
+            "magcache_calibration", "ratios_file": ...}``, which skips nothing and measures MagCache's ratios for these
+            ``steps``.
         repair_passes: How many times a drawn crop's rejected lines are drawn again in place (:func:`repair_lines`),
             each pass from its own noise (:func:`repair_seed`); 0 keeps every crop as drawn.
     """
@@ -237,7 +232,6 @@ class DrawSettings(BaseModel):
     precision: Precision = Precision.BF16
     text_encoder_precision: Precision = Precision.BF16
     aoti_package: Path | None = None
-    sampler: Sampler = Sampler.EULER
     cache: StepCache | None = None
     repair_passes: int = Field(default=0, ge=0)
 
@@ -257,7 +251,6 @@ class DrawSettings(BaseModel):
             "precision": self.precision is not Precision.BF16,
             "text_encoder_precision": self.text_encoder_precision is not Precision.BF16,
             "aoti_package": self.aoti_package is not None,
-            "sampler": self.sampler is not Sampler.EULER,
             "cache": self.cache is not None,
             "sampling_shift": self.sampling_shift is not None,
             "reference_guidance_scale": self.guides_reference,
@@ -290,7 +283,6 @@ class DrawSettings(BaseModel):
             text_encoder_precision=self.text_encoder_precision,
             compile_blocks=self.compile_blocks,
             aoti_package=self.aoti_package,
-            sampler=self.sampler,
             cache=self.cache,
         )
 
@@ -328,7 +320,7 @@ def load_pipeline(
     ``settings.reference_guidance_scale``) until ``settings.guidance_stop``, and every LoRA of ``loras`` (PEFT adapter
     folders of its DiT by adapter name, ``diffu-moss-convert-lora``'s) active at ``settings.lora_scale``, fused into
     the DiT's weights when ``settings.fuse_loras`` (:mod:`diffu_moss.adapters`). The model computes as
-    ``settings.moss_inference`` asks (:func:`diffu_moss.inference.prepare_inference`: its layers in MXFP8, UniPC, its
+    ``settings.moss_inference`` asks (:func:`diffu_moss.inference.prepare_inference`: its layers in MXFP8, its
     joint blocks from an AOTInductor package or compiled, a step cache around them, for pages of ``settings.steps``),
     its LoRAs loaded first.
 
