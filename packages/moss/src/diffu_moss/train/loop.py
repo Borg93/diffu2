@@ -156,6 +156,7 @@ class TrainSettings(BaseModel):
     encode_text: bool = False
     sigma_shift: float = Field(default=1.0, gt=0)
     caption_dropout: float = Field(default=0.0, ge=0.0, lt=1.0)
+    sample_dropout: float = Field(default=0.0, ge=0.0, lt=1.0)
     grad_clip: float = 1.0
     warmup: int = Field(default=50, ge=1)
     decay_steps: int = Field(default=0, ge=0)
@@ -504,6 +505,7 @@ def accumulate_gradients(
     ranks: Ranks | None = None,
     caption_dropout: float = 0.0,
     negative: Tensor | None = None,
+    sample_dropout: float = 0.0,
 ) -> tuple[list[float], list[float], list[bool]]:
     """One step's gradients accumulated into the trained weights: the mean of ``samples``' flow-matching losses, each
     at a noise level (shifted by ``sigma_shift``) and noise drawn from ``generator``, its prompt encoded by ``encoder``
@@ -511,7 +513,10 @@ def accumulate_gradients(
     computes the samples it owns (:meth:`Ranks.owns`), each loss divided by its own count: FSDP2 averages the ranks'
     gradients into the mean over ``samples``. With ``caption_dropout`` each sample's prompt is, at that chance (drawn
     from ``generator`` first, every rank alike), replaced by ``negative``, the prompt guidance draws against, its
-    sample page kept: the unconditional branch of guidance is then trained, not only implied.
+    sample page kept: the unconditional branch of guidance is then trained, not only implied. With ``sample_dropout``
+    each sample's sample page and region crops are, at that chance (drawn from ``generator`` after the caption's, every
+    rank alike), left out, its prompt kept: the DiT learns the page without its sample, so the difference the sample
+    makes can be pushed further at drawing time (guidance on the sample alone).
 
     Returns:
         Each sample's loss (summed over the ranks), noise level and whether its prompt was dropped.
@@ -529,6 +534,7 @@ def accumulate_gradients(
     for index, entry in enumerate(samples):
         # drawn only with dropout on, so a run without it draws its levels and noise as before
         dropped.append(bool(caption_dropout) and torch.rand(1, generator=generator).item() < caption_dropout)
+        no_sample = bool(sample_dropout) and torch.rand(1, generator=generator).item() < sample_dropout
         if not ranks.owns(index):  # its level and noise drawn all the same, so every rank's generator goes on alike
             sigmas.append(draw_sigmas(1, generator, sigma_shift).item())
             torch.randn(target_shape(cache, entry), generator=generator)
@@ -536,6 +542,8 @@ def accumulate_gradients(
         sample = load_sample(cache, entry, device, encoder)
         if dropped[-1] and negative is not None:
             sample = sample.model_copy(update={"prompt_embeds": negative})
+        if no_sample:
+            sample = sample.model_copy(update={"reference": None, "region_crops": []})
         sigma = draw_sigmas(1, generator, sigma_shift).item()
         noise = torch.randn(sample.target.shape, generator=generator).to(device)
         loss = flow_matching_loss(transformer, sample, sigma, noise, compute_dtype=compute_dtype)
@@ -786,6 +794,7 @@ def train(
             ranks=ranks,
             caption_dropout=settings.caption_dropout,
             negative=None if negative_embeds is None else negative_embeds.to(settings.device),
+            sample_dropout=settings.sample_dropout,
         )
         if ranks.mesh is None:
             grad_norm = torch.nn.utils.clip_grad_norm_(training.parameters, settings.grad_clip).item()
@@ -978,6 +987,15 @@ def main(
             "kept, so the unconditional branch guidance draws against is trained (0: never, as before)",
         ),
     ] = 0.0,
+    sample_dropout: Annotated[
+        float,
+        typer.Option(
+            min=0.0,
+            max=0.99,
+            help="at this chance a sample's sample page and region crops are left out, its prompt kept, so the page "
+            "without its sample is trained and the sample's own effect can be pushed further when drawing (0: never)",
+        ),
+    ] = 0.0,
     negative: Annotated[
         Path | None,
         typer.Option(
@@ -1085,6 +1103,7 @@ def main(
             "encode_text": encode_text,
             "sigma_shift": sigma_shift,
             "caption_dropout": caption_dropout,
+            "sample_dropout": sample_dropout,
             "grad_accumulation": samples_per_step,
             "size_block": size_block,
             "reference_place": reference_place,

@@ -922,6 +922,24 @@ def test_caption_dropout_trains_a_dropped_sample_on_the_negative_prompt_with_its
     assert [has_sample for _, has_sample in reached] == with_sample
 
 
+def test_sample_dropout_trains_a_dropped_sample_without_its_sample_page_and_with_its_own_prompt(
+    tiny_moss_dit: Path, tiny_pair_cache: Path
+) -> None:
+    model = MossTransformer.from_pretrained(str(tiny_moss_dit))
+    entries = read_entries(tiny_pair_cache)
+    reached: list[tuple[int, bool]] = []
+    model.register_forward_pre_hook(
+        lambda _, args, kwargs: reached.append((args[2].shape[1], kwargs.get("references") is not None)),
+        with_kwargs=True,
+    )
+
+    accumulate_gradients(model, tiny_pair_cache, entries, torch.Generator().manual_seed(3), "cpu", sample_dropout=0.99)
+
+    prompts = [load_sample(tiny_pair_cache, entry, "cpu").prompt_embeds.shape[1] for entry in entries]
+    assert [tokens for tokens, _ in reached] == prompts
+    assert not any(has_sample for _, has_sample in reached)
+
+
 def test_training_refuses_caption_dropout_without_the_negative_prompt(
     tiny_moss_dit: Path, tiny_pair_cache: Path, tmp_path: Path
 ) -> None:
