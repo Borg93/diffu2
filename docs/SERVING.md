@@ -176,6 +176,22 @@ The card is GPU-bound in the encoder; nothing waits on the CPU. What is left is 
 alone on the card it takes 48 ms a page for the 27 layers whatever the batch (5, 8 or 16 pages) and whatever length
 the pages are padded to (10,240 to 32,768 tokens gave the same time), about 270 TFLOPS. The Hub's FlashAttention 4
 kernel (`kernels-community/flash-attn4`) times the same as vLLM's own copy (63.5 against 63.6 ms a page).
+How much of the tensor cores that is (12 Dec, `tensor_core_sustained.py`, sustained under the 300 W cap): the
+card's best matrix product is 265 TFLOPS in bf16 and 510 in FP8; at the encoder's shapes 225 to 233 in bf16 and
+357 to 399 in FP8. In the served run of the table above the encoder's kernels deliver about:
+
+| Part | Rate delivered | Of the card's FP8 best (510) |
+|---|---|---|
+| FP8 attention (cuDNN), 46 % of the time | about 300 TFLOPS | about 60 % |
+| FP8 MLP products, 14 % | about 400 TFLOPS | about 80 % (the shape's own limit) |
+| bf16 attention projections, 19 % | about 170 TFLOPS | about 35 % (65 % of the bf16 best) |
+| the whole run, everything counted | about 235 TFLOPS | about 46 % |
+
+Without FP8 the same run delivers about 195 TFLOPS, 74 % of the bf16 best. So the 8-bit default uses the tensor
+cores at a higher rate but leaves more of their 8-bit capacity unused; the largest unused part is in the attention
+kernel, which is NVIDIA's (cuDNN) and has no faster 8-bit alternative in vLLM today.
+
+
 On this card the next step is fewer encoder tokens a page or a second card, not another setting.
 
 ## 6. Checking a change before switching it on

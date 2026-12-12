@@ -1,5 +1,6 @@
 """CURATION E99: how much of this card's tensor-core rate the encoder's kernels reach, sustained (15 s each, so the
-300 W cap has set in), with the clock and power read from nvidia-smi during each. Rates in TFLOPS (bf16).
+300 W cap has set in), with the clock and power read from nvidia-smi during each. Rates in TFLOPS (bf16), and at
+the end the same matrix products in FP8 (torch._scaled_mm, E4M3): the card's FP8 peak.
 
   CUDA_VISIBLE_DEVICES=0 <vllm env>/bin/python runs/htr/hub/tensor_core_sustained.py
 """
@@ -66,3 +67,13 @@ for pages in (1, 8):
                       softmax_scale=D**-0.5, fa_version=version, **kw),
                   4 * pages * TOKENS * TOKENS * HEADS * D)
     del x, h, q, k, v
+
+one = torch.tensor(1.0, device=dev)
+n = 10240 * 8
+for m, k, o, name in ((8192, 8192, 8192, "square product 8192"), (16384, 16384, 16384, "square product 16384"),
+                      (n, WIDTH, MLP, "encoder MLP up, 8 pages"), (n, MLP, WIDTH, "encoder MLP down, 8 pages"),
+                      (n, WIDTH, 3 * WIDTH, "encoder qkv, 8 pages")):
+    a8 = (torch.randn(m, k, device=dev) * 0.5).to(torch.float8_e4m3fn)
+    b8 = (torch.randn(o, k, device=dev) * 0.5).to(torch.float8_e4m3fn).t()
+    sustained(f"{name} FP8", lambda: torch._scaled_mm(a8, b8, scale_a=one, scale_b=one, out_dtype=torch.bfloat16),
+              2 * m * k * o)
