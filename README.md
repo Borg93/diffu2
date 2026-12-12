@@ -51,8 +51,8 @@ Everything that draws is a Modular Diffusers pipeline: our blocks around a model
 - **`packages/runner`** (diffu-runner): `diffu-run` and `diffu-run-export`, pages drawn on a Ray cluster into a Lance
   table. [docs/RAY.md](docs/RAY.md), [docs/INFERENCE.md](docs/INFERENCE.md)
 - **`packages/htr_train`** (diffu-htr-train): `htr-train`, `htr-eval` and `htr-nemotron-parse`: the page reader
-  (Nemotron 3.5 Parse), and the earlier routes (Unlimited-OCR 2, LightOnOCR-3, MiniCPM-OCR, its proof-reader Jev, a
-  DSpark draft), each tool in its own environment. [docs/HTR_TRAIN.md](docs/HTR_TRAIN.md),
+  (Nemotron 3.5 Parse), and the earlier routes (LightOnOCR-3, MiniCPM-OCR, its proof-reader Jev, a DSpark draft),
+  each tool in its own environment; Unlimited-OCR 2 was compared (HTR_RUNS.md) and removed on 12 Dec 2026. [docs/HTR_TRAIN.md](docs/HTR_TRAIN.md),
   the runs in [docs/HTR_RUNS.md](docs/HTR_RUNS.md)
 - **`packages/curate`** (diffu-curate): `diffu-curate`, the pools of old-labelled scans scored page by page in a Lance
   table and sampled into training sets. [docs/CURATION.md](docs/CURATION.md)

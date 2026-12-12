@@ -2,20 +2,20 @@
 
 **Now (since 14 Nov):** the page reader is Nemotron 3.5 Parse, trained by `htr-nemotron-parse` (below); it won the
 whole-page comparison ([HTR_RUNS.md](HTR_RUNS.md), "Whole-page readers on 200 test pages") and is served as
-[SERVING.md](SERVING.md) describes. The four roles described next are the earlier line and page routes; their code
-stays until CURATION E73's second phase decides on it.
+[SERVING.md](SERVING.md) describes. The three roles described next are the earlier line routes; their code stays until
+CURATION E73's second phase decides on it. Unlimited-OCR 2, an earlier page reader, was compared
+([HTR_RUNS.md](HTR_RUNS.md)) and removed on 12 Dec 2026 (its code is in git history).
 
-Think of four people working on one archive. **Unlimited-OCR 2** is the scribe who copies a whole page in one go and
-notes where each paragraph sits and what it is: our page reader. **MiniCPM-OCR** is a fast copyist handed one strip
-of the page at a time (a line, or a paragraph): our line and region recogniser. **MiniCPM-OCR-Jev** is the
+Think of three people working on one archive. **MiniCPM-OCR** is a fast copyist handed one strip of the page at a time
+(a line, or a paragraph): our line and region recogniser. **MiniCPM-OCR-Jev** is the
 proof-reader: shown a strip, the text someone claims is written there and a typed print of that text, it answers only
 "same or not", as a probability; it never writes text itself, which is why it suits checking our drawn lines.
 **DSpark** is an apprentice who guesses the copyist's next 8-15 tokens at once so the copyist only checks them: copying
 gets faster, the result does not change, but the apprentice must have learnt from this very copyist, so our
 fine-tuned MiniCPM-OCR needs its own.
 
-`packages/htr_train` (`htr-train`) trains all four from run specs; this page is the how and why. The package's own
-[README](../packages/htr_train/README.md) has the commands. `htr-eval` scores MiniCPM-OCR (line sets, readings through
+`packages/htr_train` (`htr-train`) trains all three, and the page readers, from run specs; this page is the how and
+why. The package's own [README](../packages/htr_train/README.md) has the commands. `htr-eval` scores MiniCPM-OCR (line sets, readings through
 vLLM, CER as read and with loops cut), and a run reads fixed draws while it trains (`cer_sets`). Jev's AUROC, a draft's
 served acceptance and the judge stage are not commands yet.
 
@@ -25,13 +25,12 @@ against the TrOCR baseline): [HTR_RUNS.md](HTR_RUNS.md).
 
 ## One tool where it fits
 
-- **ms-swift** (`swift sft`) trains the three models: MiniCPM-OCR full, Unlimited-OCR 2 LoRA or full, Jev as a
-  two-class sequence classifier. It is pinned to main at `ef4953a4` (4.7.0.dev0), the first with `minicpm_ocr` and
-  Unlimited-OCR 2; release 4.6.0 has neither. It also trains LightOnOCR-3-4B, a second page reader (full or LoRA).
+- **ms-swift** (`swift sft`) trains the two models: MiniCPM-OCR full, Jev as a two-class sequence classifier. It is
+  pinned to main at `ef4953a4` (4.7.0.dev0), the first with `minicpm_ocr`; release 4.6.0 has not got it. It also
+  trains LightOnOCR-3-4B, a second page reader (full or LoRA).
 - **speculators** at main `560f0465` (0.9.0 plus #1317: `prepare-data` stops instead of silently dropping conversations when the render route is missing) trains the DSpark draft: ms-swift trains no draft of any kind for MiniCPM-OCR (MTP heads only,
   under Megatron, which has no `minicpm_ocr`).
-- **vLLM** serves the target for the draft (its rendered conversations and hidden states). Unlimited-OCR 2 has no
-  vLLM support yet, so it gets no draft.
+- **vLLM** serves the target for the draft (its rendered conversations and hidden states).
 - **Our own trainer** (`htr-nemotron-parse`: transformers' Trainer around the model's remote code) trains Nemotron 3.5
   Parse, a second page reader: neither ms-swift nor NeMo AutoModel has it ("Nemotron 3.5 Parse" below).
 
@@ -41,14 +40,12 @@ against the TrOCR baseline): [HTR_RUNS.md](HTR_RUNS.md).
 |---|---|---|
 | MiniCPM-OCR on lines and regions | OpenBMB's French handwritten lines (`docs/swift_minicpm_ocr_french_en.md`): `<image>Text Recognition:`; full SFT of the vision encoder and language model, projector frozen; `--add_non_thinking_prefix true --loss_scale ignore_empty_think`; lr 5e-6 cosine, warmup 0.05, AdamW fused (beta2 0.95, eps 1e-8), wd 0.1, clip 1.0; global batch 128 (8 x 1 x 16); ZeRO-2; `DOWNSAMPLE_MODE=4x`; 3 epochs, the best by eval loss | ms-swift's built-in `zero2` for their `ds_zero2.json` (the same config); our sets and dev split; on dmlpai01 (`lion_data_prep/configs/minicpm_all.yaml`) lines and regions together, 2 GPUs x 4 x 16, gradient checkpointing in the vision encoder too |
 | Jev | OpenBMB's `docs/finetune_jev_en.md`: `--task_type seq_cls --num_labels 2 --problem_type single_label_classification`, full, vision and projector frozen, lr 1e-5, packing 12,000 with flash attention, ZeRO-3, `IMAGE_MAX_TOKEN_NUM=2048` at training only | started from `openbmb/MiniCPM-OCR-Jev` itself (its head and comparison carry over), `--model_type qwen3_5` named; on dmlpai01 (`lion_data_prep/configs/jev_all.yaml`) unpacked with sdpa (packing leaks between samples in Qwen3.5, "Not known yet"), 2 epochs |
-| Unlimited-OCR 2 | ms-swift's `examples/models/unlimited_ocr2/train.sh`: LoRA r8 alpha 32 all-linear, vision and projector frozen, lr 1e-4, accumulation 16 | the Hugging Face repo at its commit, `--model_type unlimited-ocr` named, rank 16; a full fine-tune variant |
 | LightOnOCR-3-4B on pages | none for fine-tuning (LightOn's blog: their own SFT with Muon and packing, then RL); the request is their client's (`lightonai/LightOnOCR` `client.py` at `36755d4`: the page fitted to 2,048 px, then `grounding`, thinking off) | `--model_type qwen3_5 --template qwen3_5` named, `--add_non_thinking_prefix true --loss_scale ignore_empty_think` (its own chat template's tokens, the loss from the end of its generation prompt), its processor's bounds as `IMAGE_MIN_TOKEN_NUM=64 IMAGE_MAX_TOKEN_NUM=16384`; otherwise MiniCPM-OCR's full recipe, unpacked; LoRA as ms-swift's `examples/models/qwen3_5/transformers.sh` (`lion_data_prep/README.md`, "LightOnOCR-3-4B") |
 | DSpark | speculators' `examples/train/dspark_qwen3_0_6b_sharegpt_online.sh`: online, vLLM serving the target's hidden states | OpenBMB's released draft's shape: 5 layers, 15 tokens a block, target layers 4 8 12 16 20 (their `[3, 7, 11, 15, 19]` read as Z Lab's `id + 1`, an inference), mask token 248076; the draft vocabulary is speculators' default 32,000, not the 114,688 tokens OpenBMB's draft keeps (to be tuned once a draft is measured) |
 
 Every run also passes `--use_hf true`, `--split_dataset_ratio 0` (never a split by sample: lines of one page would land
 on both sides) with the dev set given whole, `--add_version false`, and logs to the local trackio project `diffu` under
-the run's name (Unlimited-OCR 2's transformers 4.52.1 predates TrainingArguments' trackio project, so its runs log to
-tensorboard). `--freeze_vit` and `--freeze_aligner` default to true in ms-swift even for a full fine-tune, so a spec
+the run's name. `--freeze_vit` and `--freeze_aligner` default to true in ms-swift even for a full fine-tune, so a spec
 must state both. The golden tests (`packages/htr_train/tests/test_render.py`) check each rendered command against the
 published one, flag for flag, less exactly these deltas.
 
@@ -107,7 +104,7 @@ the next token and 37 % with the raw one, so a joint MTP loss would use the scal
 
 The sets come from `diffu-reader-set` (diffu-page owns the PAGE/ALTO files and the scans): `--task lines` for
 MiniCPM-OCR (a sample per text line, its box cut as `<page id>_<k>_<j>.jpg`, the meta giving its kind, production,
-element and line), `--task elements` for regions, `--task parse` for Unlimited-OCR 2, `--model lightonocr-3` (its
+element and line), `--task elements` for regions, `--model lightonocr-3` (its
 pages fitted to 2,048 px, grounded) for LightOnOCR-3, `--model nemotron-parse` for Nemotron 3.5 Parse (whole pages,
 each scaled as its processor scales it). The GT's test lists send every
 test scan to `<stem>.test.jsonl` (`--split-from-gt-test-lists`), never to training, and the GT's second export of
@@ -214,8 +211,6 @@ line samples/s per A100):
 | same, packed (flash-attn) | ~70-135 h | ~2.5-5 h | HPC |
 | MiniCPM-OCR regions, packed (85 K x ~2,800) | ~37-73 h | ~1.5-3 h | HPC |
 | Jev, 1 M pairs, 2 epochs, packed | ~150-300 h | ~6-11 h | HPC |
-| Unlimited-OCR 2 LoRA (53 K pages x ~1,250) | ~15-60 h | ~0.6-1.2 h | Spark over a weekend, or HPC |
-| Unlimited-OCR 2 full | no | ~1-2 h | HPC |
 | DSpark draft (~300 K responses, 3 online epochs) | ~1-2 days if vLLM runs there | ~2-4 h | HPC / x86 |
 
 Measured on dmlpai01 (2 x RTX PRO 6000 Blackwell Max-Q, 96 GB, 300 W): MiniCPM-OCR on all lines and regions,
@@ -223,7 +218,7 @@ unpacked, ZeRO-2, gradient checkpointing in both, takes about 11.9 s a step of 1
 ~40 h for an epoch of 12,227 steps and about 5 days for the 3 epochs ([HTR_RUNS.md](HTR_RUNS.md)).
 
 Memory per GPU (estimates): MiniCPM-OCR full ~25-30 GB alone, ~10-15 GB on 8 with ZeRO-2; Jev ~40-45 GB alone at 12 K
-packed tokens; Unlimited-OCR 2 LoRA 26 GiB (ms-swift's example), full ~65 GB alone, ~20-25 GB on 8.
+packed tokens.
 
 On Slurm, `htr-train launch --where slurm` writes an sbatch of one srun task a node; each task sets ms-swift's
 `NNODES`, `NODE_RANK`, `MASTER_ADDR` (the first host), `MASTER_PORT` and `NPROC_PER_NODE`, with `HF_HUB_OFFLINE=1`

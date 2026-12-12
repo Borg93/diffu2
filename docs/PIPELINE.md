@@ -175,13 +175,6 @@ transcribed line, one that is not the size its file says, a file without its sca
 second export of a collection (`GT-RA_landskapshandlingar_20260227`, the scans of `..._20260220` again). More
 readers (`messages` and `images`), all but Nemotron 3.5 Parse as ms-swift fine-tunes them:
 
-- `--model unlimited-ocr-2` (ms-swift's model type `unlimited-ocr`, template `unlimited_ocr`, which shows each
-  `<image>` as `<PAGE><image>`): `--task parse` (the default) a sample per page, asked `<image>Multi page parsing.` and
-  answered with `<PAGE>` and a line per region in reading order, `<BLOCK>{label}[x0, y0, x1, y1]<FORK>{its lines}`, the
-  box on 0-1000 of the page and the label `text` (running text), `title` (a heading), `aside_text` (a margin note),
-  `page_number`, `header`, `footer` (a footer, catchword or signature mark) or `table` (its lines an HTML table);
-  `--task opening` a sample per scan, an opening's two pages as two images (`<image><image>Multi page parsing.`),
-  answered with a `<PAGE>` each.
 - `--model minicpm-ocr` (model type and template `minicpm_ocr`): `--task elements` (the default) a sample per region,
   its crop asked `<image>Text Recognition:` and answered with its lines, a table's asked `<image>Table Recognition:`
   and answered in OTSL between `<otsl>` and `</otsl>`; `--task lines` a sample per text line of every region (a table
@@ -220,8 +213,8 @@ first, so the cap takes from all its volumes), and `<out stem>.options.json` rec
 trained from these sets by `htr-train` ([HTR_TRAIN.md](HTR_TRAIN.md)). To keep the evaluation honest:
 
 ```bash
-uv run diffu-reader-set --xml ~/Desktop/data/GT-Lejonet_HTR_202602 --model unlimited-ocr-2 \
-    --split-from-gt-test-lists --exclude data/readers/generator_pages.txt --out data/readers/unlimited_ocr_2.jsonl
+uv run diffu-reader-set --xml ~/Desktop/data/GT-Lejonet_HTR_202602 --model nemotron-parse \
+    --split-from-gt-test-lists --exclude data/readers/generator_pages.txt --out data/readers/nemotron_parse.jsonl
 uv run diffu-reader-set --xml out/run1/files --model minicpm-ocr --task page --out data/readers/minicpm_drawn.jsonl
 ```
 

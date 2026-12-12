@@ -1,8 +1,7 @@
 # diffu-htr-train
 
-Training our page and line readers from run specs: Unlimited-OCR 2 (a page reader; LoRA or full), MiniCPM-OCR 1.0
-(the line and region recogniser; OpenBMB's full recipe), MiniCPM-OCR-Jev (the proof-reader that scores whether a crop
-shows a text), a DSpark draft for our fine-tuned MiniCPM-OCR, and two more page readers: LightOnOCR-3-4B (its pages
+Training our page and line readers from run specs: MiniCPM-OCR 1.0 (the line and region recogniser; OpenBMB's full
+recipe), MiniCPM-OCR-Jev (the proof-reader that scores whether a crop shows a text), a DSpark draft for our fine-tuned MiniCPM-OCR, and two more page readers: LightOnOCR-3-4B (its pages
 grounded as LightOn's client asks for them: [lion_data_prep/README.md](lion_data_prep/README.md)) and Nemotron 3.5 Parse
 (by our own trainer: no tool has the model; since 14 Nov our page reader, the one published and served:
 [docs/SERVING.md](../../docs/SERVING.md)). The tools (ms-swift, speculators, vLLM, our `htr-nemotron-parse`) each run
@@ -10,24 +9,23 @@ in their own environment under `envs/`; this package is a light workspace member
 tools' exact commands, launches them on the Spark (under `jobs/spark_guard.sh`) or on Slurm, and builds the sets they
 train on. The design, with every recipe and pin cited, and the hardware estimates: [docs/HTR_TRAIN.md](../../docs/HTR_TRAIN.md).
 The runs on all of GT-Lejonet (what runs, what is queued, the results against the TrOCR baseline):
-[docs/HTR_RUNS.md](../../docs/HTR_RUNS.md).
+[docs/HTR_RUNS.md](../../docs/HTR_RUNS.md). Unlimited-OCR 2, an earlier page reader, was compared there and removed on
+12 Dec 2026 (its job, environment and specs are in git history).
 
 ## The environments
 
 Each is its own uv project and lock, excluded from the workspace (as `packages/sglang_moss`): their pins conflict with
-each other and with the workspace's (transformers 5.22 vs 4.52.1 vs speculators' <= 5.19 vs vLLM's).
+each other and with the workspace's (transformers 5.22 vs 5.14.1 vs speculators' <= 5.19 vs vLLM's).
 
 | Env | For | Pins |
 |---|---|---|
 | `envs/minicpm` | MiniCPM-OCR, Jev | Python 3.12, torch 2.14.1 (cu130), ms-swift @ `ef4953a4`, transformers 5.22.1, flash-linear-attention 0.4.2, peft < 0.21, datasets < 4.8.5, qwen-vl-utils 0.0.14, trackio; groups `multi-gpu` (deepspeed >= 0.19.3, < 0.20) and `x86` (flash-attn 2.8.3, causal-conv1d: packing) |
-| `envs/uocr2` | Unlimited-OCR 2 | Python 3.12, torch 2.14.1, ms-swift @ `ef4953a4`, transformers 4.52.1, easydict, addict, peft < 0.21, datasets < 4.8.5, trackio; group `multi-gpu`. Its remote code runs from `baidu/Unlimited-OCR-2@0480966938291445591f69f08a13b041c073a96a` only |
 | `envs/speculators` | the DSpark draft | Python 3.12, speculators @ `560f0465` (0.9.0 + the prepare-data render-route fix), torch 2.14.1, transformers overridden to 5.22.1 (speculators pins <= 5.19.0; `minicpm_ocr` is native from 5.21) |
 | `envs/vllm` | serving the target for the draft | vLLM at OpenBMB's pin `fa3b9d13` from vLLM's own prebuilt wheels (linux aarch64 and x86_64), transformers overridden to 5.22.1; built and run on the Spark (GB10) |
 | `envs/nemotron_parse` | Nemotron 3.5 Parse (`htr-nemotron-parse`) | Python 3.12, NVIDIA's validated Transformers stack for it (its `reference/parse_3_5/transformers.constraints.txt`): torch 2.11.0 (cu130), transformers 5.14.1, timm 1.0.22, accelerate 1.12.0, Pillow 12.2.0, beautifulsoup4 4.13.3; trackio. Its remote code runs from `nvidia/Nemotron-3.5-Parse@72ad4d71dd827135ee581502363e14748008900a` only |
 
 ```bash
 uv sync --project packages/htr_train/envs/minicpm             # one at a time; --group multi-gpu on a cluster
-uv sync --project packages/htr_train/envs/uocr2
 uv sync --project packages/htr_train/envs/speculators
 uv sync --project packages/htr_train/envs/vllm
 uv sync --project packages/htr_train/envs/nemotron_parse
@@ -77,7 +75,7 @@ draft's served acceptance are not commands yet ([docs/HTR_HANDOVER.md](../../doc
 ### Smoke sets
 
 The smoke runs (`configs/smoke/`) train on three small collections, five volumes and about 55 pages, the GT's test
-pages apart: a dev split needs at least three volumes. The regions and pages hold out the lines' dev volume; Jev's
+pages apart: a dev split needs at least three volumes. The regions hold out the lines' dev volume; Jev's
 pairs come from the lines' training side, so they hold out one of their own.
 
 ```bash
@@ -89,8 +87,6 @@ uv run diffu-reader-set --xml $GT "${SMOKE[@]}" --model minicpm-ocr --task lines
 uv run htr-train split-dev data/htr/smoke/minicpm_lines.jsonl --share 0.2
 uv run diffu-reader-set --xml $GT "${SMOKE[@]}" --model minicpm-ocr --task elements --out data/htr/smoke/minicpm_regions.jsonl
 uv run htr-train split-dev data/htr/smoke/minicpm_regions.jsonl --like data/htr/smoke/minicpm_lines.dev.jsonl
-uv run diffu-reader-set --xml $GT "${SMOKE[@]}" --model unlimited-ocr-2 --task parse --out data/htr/smoke/uocr2_pages.jsonl
-uv run htr-train split-dev data/htr/smoke/uocr2_pages.jsonl --like data/htr/smoke/minicpm_lines.dev.jsonl
 uv run htr-train jev-set --lines data/htr/smoke/minicpm_lines.train.jsonl --out data/htr/smoke/jev_lines.jsonl
 uv run htr-train split-dev data/htr/smoke/jev_lines.jsonl --share 0.25
 ```
@@ -98,9 +94,9 @@ uv run htr-train split-dev data/htr/smoke/jev_lines.jsonl --share 0.25
 ## Runs
 
 A run is one YAML file (`configs/smoke/`, `configs/full/`): its name, a description of its variant, its job (one of
-`minicpm-ocr`, `unlimited-ocr-2`, `jev`, `dspark`, `lightonocr-3`, `nemotron-parse`), its sets and its resources. It
-is checked before anything starts: an unpinned Hub model, remote code for anything but Unlimited-OCR 2 and Nemotron 3.5
-Parse at their revisions, a test page or a dev volume in training, a missing image, pairs of another renderer, a
+`minicpm-ocr`, `jev`, `dspark`, `lightonocr-3`, `nemotron-parse`), its sets and its resources. It
+is checked before anything starts: an unpinned Hub model, remote code for anything but Nemotron 3.5 Parse at its
+revision, a test page or a dev volume in training, a missing image, pairs of another renderer, a
 draft's responses from another target, a batch that does not divide, packing without flash attention, a LightOnOCR-3
 page larger than 2,048 px, packed or sized otherwise than LightOnOCR-3 reads it, and a Spark run of more than its one
 GPU or memory are refused.
