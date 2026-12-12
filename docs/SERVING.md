@@ -173,7 +173,14 @@ differ somewhere), so a change is judged beside that noise, on pages with and wi
 | `runs/htr/hub/pair_dev.py NAME=reads.jsonl ...` | the 974 dev pages page by page: identical reads, better, worse, CER change with an interval; give two base runs first |
 | `runs/htr/rlvr/dev_without_tables.py NAME=reads.jsonl ...` | dev CER with table pages apart, and each table page |
 | `runs/htr/hub/trace_compare.py` | forces one server's tokens through another (`--enable-trace-replay`) and compares the token probabilities: no sampling noise |
-| `runs/htr/hub/profile_serve.sh` | torch profiler traces of a served read, one page at a time or under load |
+| `runs/htr/hub/profile_serve.sh` | torch profiler traces of a served read, one page at a time or under load (`PAGES`, `CONC`, `SRC`) |
+| `runs/htr/hub/trace_kernels.py TRACE...` | reads those traces: share of the time a GPU kernel runs, the top kernels, gaps, memory copies |
+| `runs/htr/hub/bench_serve.sh`, `bench_table.py` | vLLM's own `vllm bench serve` on the test pages: throughput, time to the first token, time per token |
+| `runs/htr/hub/bench_encoder.sh` | vLLM's `bench mm-processor`: CPU preprocessing and the encoder's forward pass alone |
+| `runs/htr/hub/encoder_kernels.py`, `tensor_core_sustained.py` | the encoder's attention and matrix-product kernels alone at the reader's shapes, against the card's tensor-core peak |
+| `runs/htr/hub/prod_soak.sh` | a long read in the production's shape (pool pages, 128 in flight) with utilization, power and clock logged |
+| `runs/htr/hub/two_cards.sh` | two servers on two cards behind one Ray feed against one card alone |
+| `runs/htr/hub/test_no_repeat.py` | the no-repeat rule against Transformers' own, and its cost a step |
 | `VLLM_GPU_SYNC_CHECK=warn` | vLLM's own check for GPU-to-CPU stalls; none with the plug-in |
 
 Rules that cost us a wrong number when broken:

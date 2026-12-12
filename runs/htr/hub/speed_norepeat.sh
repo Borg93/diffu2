@@ -2,11 +2,11 @@
 # 11 Dec (CURATION E98): what the no-repeat rule costs in speed. The published reader in vLLM on the 200 test pages,
 # the card's request against the rule's (NOREPEAT=10 server, repetition penalty 1.0, no repetition_detection), without
 # and with the DFlash2 draft (16 tokens), 1 / 8 / 64 pages in flight: twelve rows, a fresh server for each (vLLM keeps
-# processed images), speed_all.sh's server settings. The card must be quiet: it waits until no process computes on it.
+# processed images). The card must be quiet: it waits until no process computes on it.
 # GPU=0 (11 Dec, Gabriel: "So why not use gpu0? To measure?"): a card of other people's, borrowed while it is idle.
 # Then every 20 seconds it looks for another user's process on the card and, when one is there, stops our server at
 # once and exits 3 (rows read so far are kept; start it again later, there or on GPU 2). On a borrowed card the
-# server takes half the memory (FRACTION 0.5), on GPU 2 speed_all.sh's 0.85.
+# server takes half the memory (FRACTION 0.5), on GPU 2 0.85.
 # COMPILE_ENC, ENC_FA4, FP8, VENV, EXTRA: parse_serve.sh's; unset, the server starts with the launcher's defaults.
 # ENVX: more environment for the server, as VAR=value words (11 Dec: VLLM_GPU_SYNC_CHECK=warn, ATTN='{...}').
 # CLIENT=ray_read: the pages are sent by Ray Data (ray_read.py, the production's shape) instead of speed_bench.py.
