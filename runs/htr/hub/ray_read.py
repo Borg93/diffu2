@@ -3,7 +3,7 @@
     python ray_read.py URL[,URL...] IMAGES_DIR OUT.jsonl IN_FLIGHT [WARMUP_DIR]
 
 The same request (speed_bench.body), rows and summary line as speed_bench.py, so the two clients can be compared on
-one server. IN_FLIGHT is pages in flight at each server; pages go to the servers in turn.
+one server. IN_FLIGHT is pages in flight at each server; each server has an actor (a process) of its own and a block of the pages.
 
 Why not ``ray.data.llm``'s HttpRequestProcessorConfig: measured against a stub server (Ray 2.59.0, 11 Dec) it sends
 the requests of a batch one after the other (batch of 16, one actor: 1 request in flight; batches of 1: 4, Ray
@@ -21,22 +21,30 @@ from pathlib import Path
 
 import httpx
 import ray
+from ray.util.queue import Queue
 
 import speed_bench
 
 
 class Reader:
-    def __init__(self, urls: list[str], in_flight: int):
-        self.urls = urls
-        self.client = httpx.AsyncClient(timeout=600, limits=httpx.Limits(max_connections=in_flight * len(urls)))
-        self.gates = [asyncio.Semaphore(in_flight) for _ in urls]
+    """One actor a server: it takes its server's URL from the queue when it starts, and holds that server's window."""
 
-    async def read(self, path: str, n: int) -> dict:
+    def __init__(self, urls, in_flight: int):
+        self.url = urls.get(timeout=60)
+        self.client = httpx.AsyncClient(timeout=600, limits=httpx.Limits(max_connections=in_flight))
+        self.gate = asyncio.Semaphore(in_flight)
+
+    async def read(self, path: str) -> dict:
         image = Path(path)
-        server = n % len(self.urls)
-        async with self.gates[server]:
+        async with self.gate:
             start = time.time()
-            response = await self.client.post(f"{self.urls[server]}/chat/completions", json=speed_bench.body(image))
+            for attempt in range(3):  # a connection the server closed while it sat idle in the pool: send again
+                try:
+                    response = await self.client.post(f"{self.url}/chat/completions", json=speed_bench.body(image))
+                    break
+                except httpx.TransportError:
+                    if attempt == 2:
+                        raise
             end = time.time()
         response.raise_for_status()
         answer = response.json()
@@ -52,21 +60,26 @@ class Reader:
         }
 
     async def __call__(self, batch: dict):
-        rows = await asyncio.gather(*(self.read(str(p), int(n)) for p, n in zip(batch["path"], batch["n"])))
+        rows = await asyncio.gather(*(self.read(str(p)) for p in batch["path"]))
         yield {key: [row[key] for row in rows] for key in rows[0]}
 
 
 def read_all(pages: list[Path], urls: list[str], in_flight: int) -> list[dict]:
-    items = [{"path": str(page), "n": n} for n, page in enumerate(pages)]
-    # one block: the window empties only at a block's end (production: blocks of many thousand pages)
-    data = ray.data.from_items(items, override_num_blocks=1).map_batches(
+    items = [{"path": str(page)} for page in pages]
+    queue = Queue()
+    for url in urls:
+        queue.put(url)
+    # a block a server: a window empties only at its block's end (production: blocks of many thousand pages)
+    data = ray.data.from_items(items, override_num_blocks=len(urls)).map_batches(
         Reader,
-        fn_constructor_kwargs={"urls": urls, "in_flight": in_flight},
+        fn_constructor_kwargs={"urls": queue, "in_flight": in_flight},
         batch_size=in_flight,
-        compute=ray.data.ActorPoolStrategy(size=1),
+        compute=ray.data.ActorPoolStrategy(size=len(urls)),
         num_cpus=1,
     )
-    return data.take_all()
+    rows = data.take_all()
+    queue.shutdown()
+    return rows
 
 
 def main() -> None:
