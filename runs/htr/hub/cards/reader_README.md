@@ -250,11 +250,12 @@ What we run for batch reading is written out in the project's repository: [docs/
 | **+ FP8 weights in the encoder's MLP layers (what we run)** | **8.98** | **11.35** |
 | + FP8 weights in all the encoder's linear layers | 9.43 | 12.08 |
 
-- The bold row reads running text as the quick start does: CER 5.32 % on the test pages, and on 954 dev pages without tables as many pages read better as worse than without FP8 (4.01 % against 4.07 % in the mean of two servers each; two servers with the same settings differ by more than that).
+- The bold row reads running text as the quick start does: CER 5.32 % on the test pages, and on 954 dev pages without tables as many pages read better as worse than without FP8 (3.98 to 4.00 % in four servers against 4.00 to 4.13 % in four without FP8).
 - `fp8_encoder_scales.json` in this repository holds the scales FP8 attention needs for this checkpoint (calibrated on 2,000 unseen pages). FP8 attention on this card type also needs the plug-in from the project's repository: vLLM does not start it on compute capability 12.0 by itself.
-- FP8 weights on every linear layer are a little faster still and cost a little: more pages read slightly worse than better. Pages with tables are read less steadily by every FP8 row (a few of our 20 dev pages with tables move between two readings); we have too few to say more.
+- FP8 weights on every linear layer are a little faster still and cost a little: 4.03 to 4.16 % on the same pages in four servers, each above every run of the bold row. Pages with tables are read less steadily by every FP8 row (a few of our 20 dev pages with tables move between two readings); we have too few to say more.
 - Under load the image encoder takes about 80 % of the GPU's time, which is why these settings help and the draft's length (8, 16 or 32 tokens) does not: all three read 9.2 to 9.3 pages a second at 128 in flight without FP8.
-- Feeding the server from Ray Data costs nothing when one actor keeps all the server's slots full.
+- Feeding the server from Ray Data costs nothing when one actor keeps all the server's slots full, and a second card with its own server and actor doubles the rate (22.5 against 11.3 pages a second).
+- vLLM's own benchmark (`vllm bench serve`) agrees: 8.8 pages a second against 7.2 without FP8 at 64 in flight.
 
 <details>
 <summary>More numbers, and how to read them</summary>
