@@ -111,8 +111,8 @@ of the draw settings: [docs/INFERENCE.md](docs/INFERENCE.md), sections 5 and 6; 
 ## Serving the page reader
 
 The HTR reader ([Gabriel/diffu-nemotron-parse-htr](https://huggingface.co/Gabriel/diffu-nemotron-parse-htr)) in vLLM
-for batch reading, with the settings that were measured to help (9.3 pages a second on one RTX PRO 6000 Blackwell;
-12.1 with the encoder in FP8) and the ones that were not: [docs/SERVING.md](docs/SERVING.md).
+for batch reading, with every setting that was measured to help switched on by default (11.35 pages a second on one RTX PRO 6000
+Blackwell against 6.9 for the plain quick start) and the ones that gave nothing listed: [docs/SERVING.md](docs/SERVING.md).
 
 ## Earlier models
 

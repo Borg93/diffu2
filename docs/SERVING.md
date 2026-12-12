@@ -14,22 +14,23 @@ Pages a second, DFlash2 draft of 16 tokens, the no-repeat logits processor, gree
 | Setting | 200 test pages, 64 in flight | 2,000 pool pages, 128 in flight | Accuracy |
 |---|---|---|---|
 | Model card's quick start (vLLM 0.33 dev, nothing added) | 6.93 | | CER 5.3 % on the test pages |
-| **Step 1: vLLM main + compiled encoder + FlashAttention 4 in the encoder** | 7.33 | 9.32 | the same reads' CER (5.27 to 5.36 %) |
-| Step 2: + FP8 attention in the encoder | 8.25 | 10.34 | running text unchanged; tables not settled |
-| Step 2b: + FP8 weights in the encoder's MLP layers | | 11.35 | running text level with the base |
-| Step 3: + FP8 weights in all the encoder's linear layers | 9.43 | 12.08 | running text within noise, leaning worse; table pages less stable |
+| vLLM main + compiled encoder + FlashAttention 4 in the encoder (`FP8=0`) | 7.33 | 9.35 | the same (5.27 to 5.36 %) |
+| + FP8 attention in the encoder (`FP8=attn`) | 8.25 | 10.34 | running text unchanged |
+| **+ FP8 weights in the encoder's MLP layers (`FP8=mlp`, the default since 12 Dec)** | **8.98** | **11.35** | **running text level with the base** |
+| + FP8 weights in all the encoder's linear layers (`FP8=all`) | 9.43 | 12.08 | running text within noise, leaning worse |
 
-**Step 1 is what to run today.** Steps 2 and 3 are measured and described below, with what they cost; they are not
-defaults yet (see "FP8 in the encoder").
+`runs/htr/parse_serve.sh` starts the bold row by itself. Pages with tables are read less steadily by every FP8 row
+(see "FP8 in the encoder"); tables are meant for a table model of their own (CURATION E56), so the default is chosen
+on running text.
 
 Under load the image encoder takes about 80 % of the GPU's time (profile below), so the pace is set by the encoder:
-that is where steps 1 to 3 act, and why decoder settings do not move the throughput.
+that is where these settings act, and why decoder settings do not move the throughput.
 
 ## 1. The environment
 
-The project's own vLLM environment (`packages/htr_train/envs/vllm`, a build of 29 Oct 2026) serves the reader and is
-what the queued training jobs use. The fast set-up needs vLLM main of 11 Dec 2026 (commit `81444e56e`,
-`0.35.0rc1.dev833`) in an environment of its own:
+The fast set-up runs on vLLM main of 11 Dec 2026 (commit `81444e56e`, `0.35.0rc1.dev833`) in an environment of its
+own, beside the project's vLLM environment (`packages/htr_train/envs/vllm`, a build of 29 Oct 2026, which other jobs
+use):
 
 ```bash
 bash runs/htr/hub/vllm_main_env.sh            # builds /mnt/scratch/gabriel/envs/vllm_main
@@ -37,43 +38,49 @@ bash runs/htr/hub/vllm_main_env.sh            # builds /mnt/scratch/gabriel/envs
 
 The script installs the wheel of that commit and FlashInfer's prebuilt kernels, and makes three repairs this driver
 (580.196.07, CUDA 13.0) needs; each is explained at the top of the script. It needs the project's own environment to
-exist (it borrows that build's FlashAttention 2 library).
+exist (it borrows that build's FlashAttention 2 library). Without the new environment the launcher falls back to the
+project's and serves the reader plain, as the model card's quick start does.
 
 ## 2. Start the server
 
-`runs/htr/parse_serve.sh` is the one launcher. Step 1:
+`runs/htr/parse_serve.sh` is the one launcher, and its defaults are the fast set-up:
 
 ```bash
-GPU=2 PORT=8011 FRACTION=0.5 SEQS=128 DRAFT=16 \
-VENV=/mnt/scratch/gabriel/envs/vllm_main COMPILE_ENC=1 ENC_FA4=4 FA4_CODE= \
-bash runs/htr/parse_serve.sh /path/to/reader
+GPU=2 PORT=8011 FRACTION=0.5 SEQS=128 bash runs/htr/parse_serve.sh /path/to/reader
 ```
 
 `/path/to/reader` is a download of the model repository (`hf download Gabriel/diffu-nemotron-parse-htr --local-dir
-...`); the draft is its `dflash2/` folder.
+...`): the draft is its `dflash2/` folder and the FP8 scales its `fp8_encoder_scales.json`. Its first line says what
+it chose: `parse_serve: <environment>, compiled encoder 1, encoder attention class 4, FP8 in the encoder: mlp`.
 
 | Variable | Meaning |
 |---|---|
 | `GPU` | the card. The launcher refuses any card but 2 unless `BORROWED=1` (the other cards are other people's). |
 | `FRACTION` | share of the card's memory for vLLM (`--gpu-memory-utilization`). 0.5 is enough for 128 pages in flight. |
-| `SEQS` | pages decoding at once (`--max-num-seqs`). 64 saturates the test pages; 128 gives the pool's 9.3 pages a second. |
-| `DRAFT` | DFlash2 draft length; 0 serves without the draft. 8, 16 and 32 read the same pages a second under load. |
-| `VENV` | the vLLM environment. Unset: the project's own. |
-| `COMPILE_ENC=1` | the encoder's layers through `torch.compile` (vLLM's `compile_mm_encoder`). The first start compiles for about a minute; the cache is kept per set of options. |
-| `ENC_FA4=4` | our vLLM plug-in registers one attention class for the encoder (`runs/htr/hub/vllm_patches/encoder_attention_oot.py`, through vLLM's `CustomOp.register_oot`): FlashAttention 4 on this card, which vLLM itself picks on capability 10.x only. |
-| `FA4_CODE=` | empty with vLLM main (the older build needs a folder of newer kernel code here). |
-| `EXTRA` | more `vllm serve` options, split on spaces (the FP8 options below). |
+| `SEQS` | pages decoding at once (`--max-num-seqs`). 64 saturates the test pages; 128 is what the pool figures use. The decode CUDA graphs are sized from it. |
+| `DRAFT` | DFlash2 draft length, 16 by default; 0 serves without the draft. 8, 16 and 32 read the same pages a second under load. |
+| `FP8` | `mlp` (default), `attn`, `all` or `0`: the rows of the table above. Only when the model folder holds FP8 scales (`SCALES`, by default `MODEL/fp8_encoder_scales.json`): a checkpoint without them is served with `FP8=0`. |
+| `COMPILE_ENC` | 1: the encoder's layers through `torch.compile` (vLLM's `compile_mm_encoder`). The first start compiles for about a minute; the cache is kept per set of options. 0 turns it off. |
+| `ENC_FA4` | 4: our vLLM plug-in registers one attention class for the encoder (`runs/htr/hub/vllm_patches/encoder_attention_oot.py`, through vLLM's `CustomOp.register_oot`): FlashAttention 4 on this card (vLLM itself picks it on capability 10.x only), and cuDNN's attention fed from the encoder's page bounds, which FP8 attention runs on. 0: vLLM as it is. |
+| `VENV` | another vLLM environment. |
+| `EXTRA` | more `vllm serve` options, split on spaces. Encoder attention or quantization options given here replace the launcher's FP8 choice. |
 | `NOREPEAT` | the no-repeat rule's length, 10 by default (`runs/htr/hub/logitsprocs/no_repeat_ngram.py`). |
 
 What the launcher sets by itself, and why: `--mm-processor-cache-gb 0` (every page is sent once), no prefix caching,
 `--async-scheduling`, decode CUDA graphs (`FULL_DECODE_ONLY`), `bfloat16`. The plug-in is loaded from
-`runs/htr/hub/vllm_patches` on `PYTHONPATH`; with none of its variables set it touches nothing.
+`runs/htr/hub/vllm_patches` on `PYTHONPATH`; with `ENC_FA4` unset it touches nothing.
 
-Check the start-up log for these three lines before trusting a number:
+Check the start-up log for these lines before trusting a number:
 
-- `encoder attention runs FlashAttention 4 (SM120 forward; ...)` from the plug-in,
-- `Backends selected for RadioMBartPrefixForCausalLM` with the kernels you asked for,
-- no `Quantizing 0 layers` when a quantization option was given.
+- `encoder attention runs cuDNN (FP8)` (or `FlashAttention 4 (SM120 forward, registered class)` with `FP8=0`),
+- `Quantizing 54 layers` with `FP8=mlp` (108 with `all`), never `Quantizing 0 layers`,
+- `Backends selected for RadioMBartPrefixForCausalLM` with the kernels you asked for.
+
+**A new checkpoint** (a fine-tune) needs its own scales before FP8 is on for it, about five minutes on a quiet card:
+
+```bash
+GPU=2 bash runs/htr/hub/fp8_calibrate.sh /path/to/checkpoint      # writes fp8_encoder_scales.json into the folder
+```
 
 ## 3. Send pages
 
@@ -99,61 +106,46 @@ Both write one row a page (`id`, `raw`, tokens, seconds, `finish_reason`) and a 
   and the GPU is at 100 % and 300 W throughout. More API server processes or CPU threads did not help.
 - A page that ends with `finish_reason == "length"` is incomplete: read it again or set it aside.
 
-## 4. FP8 in the encoder (measured, not on by default)
+## 4. FP8 in the encoder: what the default is made of
 
-Both run the encoder's arithmetic in 8-bit floating point on the card's tensor cores. They need step 1's set-up.
+Both parts run the encoder's arithmetic in 8-bit floating point on the card's tensor cores.
 
-**FP8 attention** (cuDNN's attention, static scales), +11 to +13 %:
+**FP8 attention** (cuDNN's attention, static scales), +11 to +13 % alone. The launcher adds
+`--mm-encoder-attn-backend FLASHINFER --mm-encoder-attn-dtype fp8 --mm-encoder-fp8-scale-path SCALES`.
 
-```bash
-EXTRA="--mm-encoder-attn-backend FLASHINFER --mm-encoder-attn-dtype fp8 --mm-encoder-fp8-scale-path /mnt/scratch/gabriel/htr/after_soak3/fp8_scales_pool.json"
-```
-
-- vLLM refuses FP8 encoder attention on capability 12.x; with cuDNN 9.24 it runs, and the plug-in (`ENC_FA4=4`)
-  lets it start and builds cuDNN's input from the encoder's page boundaries.
-- The scales must be static under `torch.compile`. The scale file was calibrated once on 2,000 pool pages: serve
-  uncompiled with `--mm-encoder-attn-dtype fp8 --mm-encoder-fp8-scale-save-path FILE
-  --mm-encoder-fp8-scale-save-every-wrap`, read the pages, stop (`runs/htr/hub/after_soak3.sh`, arm `cal`).
+- vLLM refuses FP8 encoder attention on capability 12.x; with cuDNN 9.24 it runs, and the plug-in lets it start and
+  builds cuDNN's input from the encoder's page boundaries.
+- The scales must be static under `torch.compile`; `fp8_calibrate.sh` makes them (dynamic FP8 on 2,000 pool pages,
+  vLLM saves the scales it settled on).
 - Accuracy, 974 dev pages from held-out volumes: on the 954 pages without tables the CER moves by -0.01 points (95 %
-  interval -0.05 to +0.03; two base servers differ by more), 151 pages read better and 148 worse. On the 20 table
-  pages one page gets 68 edits worse and one 60 better in every run. Forcing the base's own tokens through it, the
-  first choice changes on 0.33 % of tokens, never on a token the base gave more than 0.9.
+  interval -0.05 to +0.03; two base servers differ by more), 151 pages read better and 148 worse. Forcing the base's
+  own tokens through it, the first choice changes on 0.33 % of tokens, never on a token the base gave more than 0.9.
 
-**FP8 weights for the encoder's 108 linear layers** (quantized when the model loads), +12 % alone, +30 % together
-with FP8 attention:
-
-```bash
-EXTRA="--quantization-config {\"targets\":{\"*model_encoder.encoder.layer.*\":\"fp8_per_tensor\"}} $EXTRA"
-```
+**FP8 weights for the encoder's linear layers** (quantized when the model loads). The launcher adds
+`--quantization-config {"targets":{"*model_encoder.encoder.layer.*.mlp.fc?":"fp8_per_tensor"}}` (`FP8=mlp`: the
+MLP's 54 layers) or the pattern `*model_encoder.encoder.layer.*` (`FP8=all`: all 108).
 
 - The pattern must start with `*`: vLLM names layers with a leading dot here, and a pattern that matches nothing
   starts a server that quantizes nothing ("Quantizing 0 layers" in the log).
-- Accuracy on the same dev pages, with FP8 attention, eight servers on two cards: without tables 4.02 to 4.06 %
-  against 3.99 to 4.14 % for four base servers (inside the noise), but in every run more pages read worse than
-  better (about 250 against 220). The first choice changes on 0.59 % of tokens.
-- Table pages: a few of the 20 have two or three stable readings and small changes in the arithmetic move them from
-  one to another. One page reads with 22, 86 or about 355 edits: the base gave 22 on one card and 86 on the other;
-  all 108 layers in FP8 gave about 355 in six of eight runs. So FP8 weights on every layer make table pages less
-  stable; 20 pages cannot say by how much.
-- **The MLP layers only** (`"*model_encoder.encoder.layer.*.mlp.fc?"`, 54 layers) with FP8 attention: 9.6 pages a
-  second on the dev pages (base 7.8, all layers 10.1), better and worse pages level (188 / 203 and 218 / 196), and
-  the table page above stays at 22 or 84 edits. The safer half of the gain.
-- The attention projections only (the other 54 layers) are level on running text too (191 / 199 and 186 / 193):
-  each half alone is inside the noise, the lean shows with both.
-- Per-channel scales (`fp8_per_channel`) are as fast as per-tensor and no better in accuracy.
-- Refused by vLLM for this encoder: `mxfp8` (the MLP's width, 4,304, is not divisible by 32) and `fp8_per_block`
-  on this driver (a CUDA toolchain error at start).
-
-So: FP8 attention is safe for running text, and FP8 weights on the MLP layers add to it without a visible cost;
-FP8 weights on every layer are the fastest and cost a little. None is the default until table pages are judged on
-more than 20 pages.
+- **MLP layers, with FP8 attention (the default):** on the dev pages without tables 4.02 and 4.00 % against 4.01 and
+  4.14 % for two base servers, better and worse pages level (188 / 203 and 218 / 196).
+- **All layers:** 4.02 to 4.06 % against 3.99 to 4.14 % for four base servers (inside the noise), but in every one of
+  eight runs more pages read worse than better (about 250 against 220). Each half of the layers alone is level; the
+  lean shows with both. The first choice changes on 0.59 % of tokens.
+- **Table pages:** a few of the 20 dev pages with tables have two or three stable readings and small changes in the
+  arithmetic move them from one to another. One page reads with 22, 86 or about 355 edits: the base gave 22 on one
+  card and 86 on the other, all 108 layers in FP8 gave about 355 in six of eight runs, the MLP layers 84 and 22.
+  Twenty pages cannot say more; pages with tables belong to a table model.
+- Per-channel scales (`fp8_per_channel`) are as fast as per-tensor and no better in accuracy. Refused by vLLM for
+  this encoder: `mxfp8` (the MLP's width, 4,304, is not divisible by 32) and `fp8_per_block` on this driver (a CUDA
+  toolchain error at start).
 
 ## 5. Measured, no gain: do not spend time here
 
 | Tried | Result |
 |---|---|
 | Draft length 8, 16, 32 at 128 in flight | 9.2, 9.3, 9.2 pages a second |
-| Decode CUDA graphs sized for the load (`CG=seqs`) | 9.30 against 9.29 |
+| Decode CUDA graphs sized for the load in place of a fixed list | 9.30 against 9.29 (kept: it follows `SEQS` and `DRAFT`) |
 | Adaptive verification of the draft | vLLM refuses it for this model with both decoder backends |
 | B12X decoder attention (the backend for this card family) | refused: head size 64 is not supported yet |
 | FlashInfer decoder attention | does not start in this environment; the decoder's attention is 4 % of the GPU time |
@@ -174,7 +166,7 @@ differ somewhere), so a change is judged beside that noise, on pages with and wi
 
 | Tool | What it answers |
 |---|---|
-| `runs/htr/hub/speed_norepeat.sh` | one row: a fresh server with the given options, the pages read, pages a second, CER on the test pages. `GPU`, `PORT`, `WIN`, `EXTRA`, `ENVX`, `CLIENT=ray_read` |
+| `runs/htr/hub/speed_norepeat.sh` | rows of a fresh server each, the pages read, pages a second, CER on the test pages. The launcher's variables (`FP8=0` for a base row, `EXTRA`), `GPU`, `PORT`, `WIN`, `RULES`, `DRAFTS`, `CONCS`, `PAGES`, `OUT`, `CLIENT=ray_read` |
 | `runs/htr/hub/pair_dev.py NAME=reads.jsonl ...` | the 974 dev pages page by page: identical reads, better, worse, CER change with an interval; give two base runs first |
 | `runs/htr/rlvr/dev_without_tables.py NAME=reads.jsonl ...` | dev CER with table pages apart, and each table page |
 | `runs/htr/hub/trace_compare.py` | forces one server's tokens through another (`--enable-trace-replay`) and compares the token probabilities: no sampling noise |

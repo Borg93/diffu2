@@ -1,8 +1,8 @@
 #!/bin/bash
 # CURATION E99 (11 Dec, Gabriel: 5 million pages will be read in batch; is the GPU fully used?): a long read in the
 # production's shape on a borrowed GPU 0. LIMIT (100,000) pages of pool_v5, a random sample (the client shuffles with
-# seed 0), CONC (128) in flight, through parse_serve.sh as it now starts by default (compiled encoder, FlashAttention 4
-# with the newer kernel code, draft 16, no-repeat rule), while GPU 0's utilization, power, clock and memory are logged
+# seed 0), CONC (128) in flight, through parse_serve.sh as it starts by default (docs/SERVING.md; draft 16,
+# no-repeat rule), while GPU 0's utilization, power, clock and memory are logged
 # every 5 s. Every 20 s it looks for another user's process on the card: when one is there, the server is stopped at
 # once and the run ends (rows read so far are kept; started again it goes on where it stopped).
 #   bash runs/htr/hub/prod_soak.sh      Results: /mnt/scratch/gabriel/htr/prod_soak/{reads.jsonl,gpu.csv,soak.log}
