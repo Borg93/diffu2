@@ -177,7 +177,7 @@ it the day a thing is learnt. The code is `packages/curate` (`diffu-curate`); th
 | The four `columns heads` fits run once | 6 Dec | moved, checked by import alone | a quiet CPU |
 | `columns_refresh.sh` and `jev_band.sh` pointed at the commands, the three shims removed | 6 Dec | waits for them not to run | the queue |
 | The tools still in `prototypes/` into the package (`compare_reads`, `to_lance`, `stage_pool`, `page_columns_to_lance`, `loop_scan`, `read_disagreement`, `selftrain_set`) | 6 Dec | not started | CPU |
-| Finished experiment scripts deleted (none of clustering, embeddings, captions or the writing layer) | 6 Dec | **done 12 Dec** on Gabriel's word: 76 one-off scripts in `runs/htr`; open: the earlier reader routes, ten generator-benchmark scripts | Gabriel |
+| Finished experiment scripts deleted (none of clustering, embeddings, captions or the writing layer) | 6 Dec | **done 12 Dec** on Gabriel's word: 76 one-off scripts in `runs/htr`; Gabriel 12 Dec: Unlimited-OCR 2 goes (in work); MiniCPM-OCR, Jev, DSpark and Nemotron stay; the generator's benchmark scripts stay | Gabriel |
 | E73's Phase 2: the MiniCPM line reader's legacy routes | 25 Nov | "waiting for a decision" | Gabriel |
 
 
