@@ -17,9 +17,9 @@ test was too small or flawed to rest on.
 |---|---|---|---|
 | Template: layout, line boxes, text | Works | every drawing since 20 Nov | Settled |
 | Paper sample: paper, tone, look | Works | crossed swaps of 7 Dec, 4 drawings a page | Settled |
-| Whole sample steers the hand, whole pages | Does not: other scribe's sample +0.070, 15 of 24 (own +0.144, 19 of 24) | 24 held-out pages, a different other scribe each | Settled that it is far below a real page; 15 of 24 is not told from chance |
-| Whole sample steers the hand, windows | Follows: unaided 38 of 48 lean to the other scribe by strokes; with the sample's influence at 2, 16 of 16 | 48 windows (16 at scale 2), a different other scribe each, zoomed and looked at | Settled for windows; whole pages at scale 2 queued 12 Dec |
-| A page drawn in bands at window scale | A little better (+0.043, 6 of 8), not a fix | 8 pages | Weak (small) |
+| Whole sample steers the hand, whole pages | Partly: by strokes unaided 10 of 24 lean to the other scribe (gap to own +0.017); with the sample's influence at 2, 12 of 24 (-0.030); zoomed, at 2 the letter forms visibly move towards the other hand on two pages looked at, not all the way | 24 held-out pages, a different other scribe each (`pages_varied`, `pages_ref2`, 12 Dec) | Settled that whole pages follow far less than windows; scale 5 queued 12 Dec |
+| Whole sample steers the hand, windows | Follows: by strokes unaided 38 of 48 lean to the other scribe (-0.097); with the sample's influence at 2, **44 of 48** (-0.165); scale 5 no further (16 windows) | 48 windows, a different other scribe each (`windows_varied`, `windows_ref2all`), zoomed and looked at | Settled |
+| A page drawn in bands at window scale | Not a fix: unaided +0.043, 6 of 8 (grey-line score); with the sample's influence at 2, 5 of 8 by strokes (-0.033) | 8 pages (`pieces_base`, `pieces_ref2`) | Weak (small) |
 | A crop per region steers that region's hand (three trainings: crops, ink-only crops, crops named in the prompt) | Does not: -0.110, -0.124, -0.123; 6, 4, 4 of 24 above zero | 24 held-out pages each | Settled |
 | Regions of one page in different hands | Does not: both arrangements come out as one page in its own hand | 2 of 18 pages looked at, not scored | Weak (small, unscored), agrees with the row above |
 | RLVR, one gradient pass through a rank-16 adapter | Does not move the hand: -0.12 to -0.14 over 200 steps; nor on 6 fixed pages with the reward leading | 9-19 regions a group of steps, reward judge only | Settled for this cheap form only; says nothing of RL done as the papers do it |
@@ -40,6 +40,8 @@ reference its own index (ours share one, told apart by offset) and a training si
 build pairs in which the reference is the only source of the style (UNO: references cut from the target's own source
 make the model ignore them). So the line to try: the page in one pass for layout and paper, then each region drawn
 again at writing scale from its own sample.
+
+**Scoring (12 Dec):** hand results are by strokes only (`~/diffu_queue/rlvr/score_strokes.py`: lines binarized, read by the test judge; each scribe's centre from its real window or page). The grey-line writer identifier reads paper with the hand and understates or overstates it.
 
 **Rule for the tests from here:** 48 held-out items or more, a different other scribe for each, scored and looked at,
 before a result is called settled.
