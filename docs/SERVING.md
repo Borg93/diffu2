@@ -17,7 +17,7 @@ Pages a second, DFlash2 draft of 16 tokens, the no-repeat logits processor, gree
 | vLLM main + compiled encoder + FlashAttention 4 in the encoder (`FP8=0`) | 7.33 | 9.35 | the same (5.27 to 5.36 %) |
 | + FP8 attention in the encoder (`FP8=attn`) | 8.25 | 10.34 | running text unchanged |
 | **+ FP8 weights in the encoder's MLP layers (`FP8=mlp`, the default since 12 Dec)** | **8.98** | **11.35** | **running text level with the base** |
-| + FP8 weights in all the encoder's linear layers (`FP8=all`) | 9.43 | 12.08 | running text within noise, leaning worse |
+| + FP8 weights in all the encoder's linear layers (`FP8=all`) | 9.43 | 12.08 | running text 0.05 to 0.09 points worse than the default in four runs each (4.03 to 4.16 % against 3.98 to 4.00 %; base 4.00 to 4.13 %): not the default |
 
 `runs/htr/parse_serve.sh` starts the bold row by itself. Pages with tables are read less steadily by every FP8 row
 (see "FP8 in the encoder"); tables are meant for a table model of their own (CURATION E56), so the default is chosen
