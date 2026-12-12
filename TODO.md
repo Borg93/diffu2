@@ -66,11 +66,12 @@ done before, with its measurements, is in git history (`git log -p -- TODO.md`).
       different hands, which need training pairs built for it (no real page gives them). 8 Dec: the three whole-page
       runs do not take the crops' hand (MOSS_RUNS), and two-hands pages come out in one hand (looked at 11 Dec).
 - [ ] **RLVR pilot (owner, 11 Dec; the Spark):** an adapter rewarded when each box is written in its crop's hand, crops
-      of different scribes on one page, two judges against reward hacking (`rlvr/pilot1`, MOSS_RUNS; running 11 Dec,
-      200 steps). Left: the test on held-out pages with and without the adapter (test judge, by eye, text read
-      back); if the hand follows, a longer run on Leonardo and its place in the benchmark.
-- [ ] **Leonardo's login nodes shut to the office (10 Dec):** the owner asks CINECA to lift the block (MOSS_RUNS notes);
-      then the fair window test (48 windows, a different other scribe each) and the shortcut-removal pilot there.
+      of different scribes on one page, two judges against reward hacking. Result (11 Dec, MOSS_RUNS): nothing learnt
+      in 200 steps, nor on six fixed pages with the reward leading (`rlvr/pilot1`, `pilot2b`): one gradient pass
+      through a small adapter does not move a region's hand. Left, on Leonardo: the gradient through several
+      drawing steps or more of the weights, after the fair window test says whether the hand follows a sample at all.
+- [ ] **Leonardo's login nodes shut to the office 10-11 Dec, open again 12 Dec; the project's hours end 30 Dec:**
+      the fair window test (48 windows, a different other scribe each) and the shortcut-removal pilot there.
 - [ ] **Where the Space's path loses the hand (30 Nov; Leonardo, `hand_eval/space_real`):** the Space's prompt, its
       sample cut, both, and a template, one at a time on the held-out windows. Result (3 Dec): the prompt and the
       sample cut keep the hand on real pages; the template loses it, by its layout (round 2: the template's words in
