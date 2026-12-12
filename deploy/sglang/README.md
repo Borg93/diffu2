@@ -186,7 +186,7 @@ is a failed row at once. Failed rows are drawn by running the same command again
 
 Verified on one machine with one RTX PRO 6000 Blackwell, 3 Dec 2026, every page compared byte for byte with the
 pages the same setting drew on the host on 1 Dec (scripts `runs/htr/sglang_image_gpu.sh` to
-`sglang_image_gpu10.sh`, log `runs/htr/guide_check.log`):
+`sglang_image_gpu10.sh`, in the git history since 12 Dec; log `runs/htr/guide_check.log`):
 
 - **The image**: built from the repository; one server in a container with the pod's hardening (the image's user, a
   read-only root, no capability): the same bytes, 75 s the first page and 60 s after.

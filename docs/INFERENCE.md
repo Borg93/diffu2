@@ -5,6 +5,9 @@ node. It assumes no knowledge of this repository. Every value that depends on yo
 replace them all (`grep -n '<' deploy/kuberay/*.yaml` lists the ones in the manifests). How Ray Data runs, retries
 and fails the stages, and why the code is built the way it is, is in [RAY.md](RAY.md).
 
+The check scripts this guide cites as the source of a number (`runs/htr/sglang_*.sh`, of 1 to 4 Dec 2026) ran once and
+were removed from the tree on 12 Dec; they are in the git history, and their log is `runs/htr/guide_check.log`.
+
 ## 1. What it does
 
 A run turns a file of page jobs into synthetic archive pages: each job names a real page layout (a PAGE XML file, the
