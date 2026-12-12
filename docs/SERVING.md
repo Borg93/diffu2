@@ -167,7 +167,7 @@ Where the GPU time goes under the production's load (torch profiler, 640 pool pa
 | a GPU kernel is running | 98.9 % of 55.7 s | 99.1 % of 67.7 s |
 | encoder attention | 46.1 % (cuDNN FP8) | 50.2 % (FlashAttention 4) |
 | encoder matrix products | 14.3 % FP8 (MLP) + 19.3 % bf16 (attention projections) | 36.5 % bf16 |
-| quantizing to FP8 | about 8 % | none |
+| GELU, layer norms, residuals, quantizing to FP8 | 10.7 % (6.0 s; quantizing is about 2.2 s of it) | 5.5 % (3.7 s) |
 | decoder attention | 4.7 % | 3.9 % |
 | gaps over 1 ms, memory copies | 0.12 s, 0.18 s | 0.14 s, 0.18 s |
 

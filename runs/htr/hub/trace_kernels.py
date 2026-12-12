@@ -3,9 +3,11 @@ skill: kernel events, their share of the time, gaps). For each trace: the share 
 the kernel time, how many kernels are tiny, memory copies, the gaps, and the top kernels with their shares.
 
     python3 runs/htr/hub/trace_kernels.py /path/to/prof_NAME/rank0.*.pt.trace.json.gz ...
+    TOP=25 ... lists more kernels (default 9).
 
 Traces come from runs/htr/hub/profile_serve.sh (vLLM's --profiler-config torch, /start_profile and /stop_profile).
 """
+import os
 import gzip, json, sys, collections
 for path in sys.argv[1:]:
     ev = json.load(gzip.open(path))["traceEvents"]
@@ -22,5 +24,5 @@ for path in sys.argv[1:]:
     small = sum(1 for e in k if e["dur"] < 10)
     print(f"== {path.split('/')[-2]}: {len(k)} kernels over {(t1 - t0) / 1e6:.2f} s, a kernel running {100 * busy / (t1 - t0):.1f} % of it; kernel time {tot / 1e6:.2f} s; "
           f"kernels under 10 us: {100 * small / len(k):.0f} % of calls; memcpy/memset {sum(e['dur'] for e in mem) / 1e6:.3f} s; largest gaps {[round(g / 1e3) for g in gaps[:5]]} ms; gaps over 1 ms: {sum(g for g in gaps if g > 1000) / 1e6:.2f} s")
-    for name, (d, n) in sorted(by.items(), key=lambda x: -x[1][0])[:9]:
+    for name, (d, n) in sorted(by.items(), key=lambda x: -x[1][0])[: int(os.environ.get('TOP', 9))]:
         print(f"   {100 * d / tot:5.1f} %  {d / 1e6:6.3f} s  {n:6d} calls  {d / n:8.0f} us  {name}")
