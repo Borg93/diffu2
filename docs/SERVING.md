@@ -152,6 +152,7 @@ MLP's 54 layers) or the pattern `*model_encoder.encoder.layer.*` (`FP8=all`: all
 | Tried | Result |
 |---|---|
 | Draft length 8, 16, 32 at 128 in flight | 9.2, 9.3, 9.2 pages a second |
+| Another kernel for the FP8 linear layers (`--linear-backend`) | `cutlass` (picked by default) 11.37 / 11.31, `torch` 10.93 / 10.86, `humming` 10.30 / 10.26 pages a second; `flashinfer_cutlass` does not start (it needs per-tensor activation scales, the online scheme gives per-token ones on this card) |
 | Decode CUDA graphs sized for the load in place of a fixed list | 9.30 against 9.29 (kept: it follows `SEQS` and `DRAFT`) |
 | Adaptive verification of the draft | vLLM refuses it for this model with both decoder backends |
 | B12X decoder attention (the backend for this card family) | refused: head size 64 is not supported yet |
@@ -190,7 +191,7 @@ differ somewhere), so a change is judged beside that noise, on pages with and wi
 | `runs/htr/hub/trace_compare.py` | forces one server's tokens through another (`--enable-trace-replay`) and compares the token probabilities: no sampling noise |
 | `runs/htr/hub/profile_serve.sh` | torch profiler traces of a served read, one page at a time or under load (`PAGES`, `CONC`, `SRC`) |
 | `runs/htr/hub/trace_kernels.py TRACE...` | reads those traces: share of the time a GPU kernel runs, the top kernels, gaps, memory copies |
-| `runs/htr/hub/bench_serve.sh`, `bench_table.py` | vLLM's own `vllm bench serve` on the test pages: throughput, time to the first token, time per token |
+| `runs/htr/hub/bench_serve.sh`, `bench_table.py` | vLLM's own `vllm bench serve` on the test pages: throughput, time to the first token, time per token (64 in flight: default 8.81 / 8.77 pages a second against 7.22 / 7.17 without FP8, +22 %, as our client's 8.98 against 7.33) |
 | `runs/htr/hub/bench_encoder.sh` | vLLM's `bench mm-processor`: CPU preprocessing and the encoder's forward pass alone |
 | `runs/htr/hub/encoder_kernels.py`, `tensor_core_sustained.py` | the encoder's attention and matrix-product kernels alone at the reader's shapes, against the card's tensor-core peak |
 | `runs/htr/hub/prod_soak.sh` | a long read in the production's shape (pool pages, 128 in flight) with utilization, power and clock logged |
