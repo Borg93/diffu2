@@ -1,7 +1,7 @@
 [project]
 name = "diffu-htr-train"
 version = "0.1.0"
-description = "Training our page and line readers (Unlimited-OCR 2, MiniCPM-OCR, MiniCPM-OCR-Jev) and a DSpark draft from run specs: ms-swift and speculators run in their own environments (envs/), this package renders and launches their commands and builds the sets they train on."
+description = "Training our page and line readers (MiniCPM-OCR, MiniCPM-OCR-Jev, LightOnOCR-3, Nemotron 3.5 Parse) and a DSpark draft from run specs: ms-swift and speculators run in their own environments (envs/), this package renders and launches their commands and builds the sets they train on."
 readme = "README.md"
 requires-python = ">=3.12,<3.14"
 license = "Apache-2.0"

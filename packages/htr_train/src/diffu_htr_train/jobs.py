@@ -31,9 +31,6 @@ from diffu_htr_train.output import validation_problems
 from diffu_htr_train.records import Sample, SampleMeta, meta_path, read_jsonl, read_meta, target_record_path
 
 COMMIT = re.compile(r"^[0-9a-f]{40}$")
-# The one model whose code is run from the Hub: Unlimited-OCR 2's, at the revision its environment was built against
-UNLIMITED_OCR_2 = "baidu/Unlimited-OCR-2"
-UNLIMITED_OCR_2_REVISION = "0480966938291445591f69f08a13b041c073a96a"
 # vLLM flags a draft's spec may not pass itself, and why
 REFUSED_SERVE_FLAGS = {
     "--trust-remote-code": "MiniCPM-OCR is native in vLLM; no remote code runs but Unlimited-OCR 2's",
@@ -58,7 +55,6 @@ class Kind(StrEnum):
     """What a run trains."""
 
     MINICPM_OCR = "minicpm-ocr"
-    UNLIMITED_OCR_2 = "unlimited-ocr-2"
     JEV = "jev"
     DSPARK = "dspark"
     LIGHTONOCR_3 = "lightonocr-3"
@@ -69,7 +65,6 @@ class ToolEnv(StrEnum):
     """The tool environments under ``packages/htr_train/envs/``, each its own uv project and lock."""
 
     MINICPM = "minicpm"  # ms-swift + transformers 5.22: MiniCPM-OCR and Jev
-    UOCR2 = "uocr2"  # ms-swift + transformers 4.52.1: Unlimited-OCR 2 (its remote code)
     SPECULATORS = "speculators"
     VLLM = "vllm"
     NEMOTRON_PARSE = "nemotron_parse"  # transformers 5.14.1 + our trainer: Nemotron 3.5 Parse (its remote code)
@@ -267,32 +262,6 @@ class MiniCPMOCRJob(SwiftSFT):
     loss_scale: str | None = "ignore_empty_think"
 
 
-class UnlimitedOCR2Job(SwiftSFT):
-    """Unlimited-OCR 2 as a page reader (``unlimited-ocr``), LoRA or full; its remote code runs, at its pinned
-    revision only."""
-
-    kind: Literal[Kind.UNLIMITED_OCR_2] = Kind.UNLIMITED_OCR_2
-
-    @model_validator(mode="after")
-    def _logs_where_its_transformers_can(self) -> Self:
-        if self.report_to == "trackio":
-            raise ValueError(
-                "Unlimited-OCR 2 trains under transformers 4.52.1, whose TrainingArguments has no trackio project: "
-                "set report_to tensorboard"
-            )
-        return self
-
-    @model_validator(mode="after")
-    def _pinned_remote_code(self) -> Self:
-        if self.model.is_local:
-            return self
-        if (self.model.repo, self.model.revision) != (UNLIMITED_OCR_2, UNLIMITED_OCR_2_REVISION):
-            raise ValueError(
-                f"Unlimited-OCR 2 runs its own code: only {UNLIMITED_OCR_2}@{UNLIMITED_OCR_2_REVISION} is trusted"
-            )
-        return self
-
-
 class JevJob(SwiftSFT):
     """MiniCPM-OCR-Jev (a Qwen3.5 sequence classifier, ``qwen3_5``) fine-tuned on its own input form: a crop, a
     candidate text and that text rendered, labelled 1 when the text is what the crop shows. ``renderer`` is the
@@ -480,10 +449,10 @@ class NemotronParseJob(BaseModel):
 
 
 type Job = Annotated[
-    MiniCPMOCRJob | UnlimitedOCR2Job | JevJob | DSparkJob | LightOnOCR3Job | NemotronParseJob,
+    MiniCPMOCRJob | JevJob | DSparkJob | LightOnOCR3Job | NemotronParseJob,
     Field(discriminator="kind"),
 ]
-type SwiftJob = MiniCPMOCRJob | UnlimitedOCR2Job | JevJob | LightOnOCR3Job  # the jobs ms-swift trains
+type SwiftJob = MiniCPMOCRJob | JevJob | LightOnOCR3Job  # the jobs ms-swift trains
 
 
 class RunSpec(BaseModel):

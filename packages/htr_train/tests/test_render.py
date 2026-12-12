@@ -1,7 +1,6 @@
 """A run spec renders to the commands the tools' own authors publish: OpenBMB's MiniCPM-OCR recipe for handwritten
-lines (``docs/swift_minicpm_ocr_french_en.md``) and its Jev fine-tune (``docs/finetune_jev_en.md``), ms-swift's
-Unlimited-OCR 2 example (``examples/models/unlimited_ocr2/train.sh`` at ``ef4953a4``) and speculators' DSpark example
-(``examples/train/dspark_qwen3_0_6b_sharegpt_online.sh``), flag for flag, less the choices we make on purpose, each
+lines (``docs/swift_minicpm_ocr_french_en.md``) and its Jev fine-tune (``docs/finetune_jev_en.md``), and speculators'
+DSpark example (``examples/train/dspark_qwen3_0_6b_sharegpt_online.sh``), flag for flag, less the choices we make on purpose, each
 named in the case (:data:`OURS` and each case's ``ours``); LightOnOCR-3, which no one publishes a fine-tune of, renders
 OpenBMB's recipe and ms-swift's Qwen3.5 example (``examples/models/qwen3_5/transformers.sh``) but for its own flags and
 image bounds; a run left to log to trackio logs to the local project under its name."""
@@ -157,36 +156,6 @@ JEV_SPEC = {
     "env": {"IMAGE_MAX_TOKEN_NUM": "2048", "PYTORCH_CUDA_ALLOC_CONF": "expandable_segments:True"},
 }
 
-UOCR2 = """
-  --model PaddlePaddle/Unlimited-OCR-2 --dataset 'AI-ModelScope/LaTeX_OCR:human_handwrite#1000'
-  --load_from_cache_file true --split_dataset_ratio 0.01 --tuner_type lora --torch_dtype bfloat16 --num_train_epochs 1
-  --per_device_train_batch_size 1 --per_device_eval_batch_size 1 --learning_rate 1e-4 --lora_rank 8 --lora_alpha 32
-  --target_modules all-linear --freeze_vit true --freeze_aligner true --gradient_accumulation_steps 16 --eval_steps 50
-  --save_steps 50 --save_total_limit 2 --logging_steps 5 --max_length 4096 --output_dir output --warmup_ratio 0.05
-  --dataset_num_proc 4 --dataloader_num_workers 4
-"""
-UOCR2_SPEC = {
-    "kind": "unlimited-ocr-2",
-    "tuner": "lora",
-    "lora": {"rank": 8, "alpha": 32, "target_modules": "all-linear"},
-    "freeze_vit": True,
-    "freeze_aligner": True,
-    "learning_rate": 1e-4,
-    "epochs": 1,
-    "global_batch": 16,
-    "warmup_ratio": 0.05,
-    "max_length": 4096,
-    "load_from_cache_file": True,
-    "dataset_num_proc": 4,
-    "dataloader_num_workers": 4,
-    "eval_steps": 50,
-    "save_steps": 50,
-    "save_total_limit": 2,
-    "per_device_eval_batch_size": 1,
-    "logging_steps": 5,
-    "report_to": "tensorboard",
-}
-
 
 def _paths(tmp_path: Path) -> RunPaths:
     return RunPaths(root=tmp_path / "runs" / "r", envs=tmp_path / "envs", trackio_project="diffu")
@@ -220,24 +189,6 @@ def _paths(tmp_path: Path) -> RunPaths:
             {"--model_type": ["qwen3_5"], "--template": ["qwen3_5"], **OURS},
             id="jev-openbmb-seq-cls",
         ),
-        pytest.param(
-            UOCR2,
-            UOCR2_SPEC,
-            1,
-            True,
-            # its sparse attention routed as its own inference routes it (render.UNLIMITED_OCR_2_ENV)
-            {"DASH_STAGE0": "head_cls", "PAGE_SCOPE_PREFILL": "1"},
-            # the Hugging Face repo at its pinned commit, not ModelScope's; named (its architecture is v1's too); our
-            # set with its dev set, not a split by sample; ms-swift's default logger, named
-            {
-                "--model": ["baidu/Unlimited-OCR-2"],
-                "--model_revision": ["0480966938291445591f69f08a13b041c073a96a"],
-                "--model_type": ["unlimited-ocr"],
-                "--report_to": ["tensorboard"],
-                **OURS,
-            },
-            id="unlimited-ocr-2-ms-swift-lora-example",
-        ),
     ],
 )
 def test_render_gives_the_published_swift_sft_command_but_for_our_choices(
@@ -255,11 +206,10 @@ def test_render_gives_the_published_swift_sft_command_but_for_our_choices(
     train = make_set("train", [("a_0_0", "Anno 1715", "GT-A", "V1", "train")]).resolve()
     val = make_set("dev", [("b_0_0", "den 4 maj", "GT-A", "V2", "train")]).resolve()
     paths = _paths(tmp_path)
-    model_repo = {"repo": "baidu/Unlimited-OCR-2", "revision": "0480966938291445591f69f08a13b041c073a96a"}
     spec = RunSpec.model_validate(
         {
             "name": "r",
-            "job": {**job, "model": model_repo if job["kind"] == "unlimited-ocr-2" else {"repo": str(model)}},
+            "job": {**job, "model": {"repo": str(model)}},
             "data": {"train": [{"path": str(train)}], "dev": str(val) if dev else None},
             "resources": {"gpus_per_node": gpus, "need_gb": 40, "hours": 1},
         }
@@ -272,17 +222,14 @@ def test_render_gives_the_published_swift_sft_command_but_for_our_choices(
         .replace('"${MODEL_PATH}"', str(model))
         .replace('"$TRAIN_DATA"', str(train))
         .replace('"${TRAIN_DATA}"', str(train))
-        .replace("'AI-ModelScope/LaTeX_OCR:human_handwrite#1000'", str(train))
         .replace('"$VAL_DATA"', str(val))
         .replace('"$OUTPUT_DIR"', str(paths.output.resolve()))
         .replace('"${OUTPUT_DIR}"', str(paths.output.resolve()))
-        .replace("--output_dir output", f"--output_dir {paths.output.resolve()}")
     )
     expected = _flags(_published(words)) | _flags([word for flag, values in ours.items() for word in (flag, *values)])
     if dev and "--val_dataset" not in expected:
         expected["--val_dataset"] = [str(val)]
-    env = ToolEnv.UOCR2 if job["kind"] == "unlimited-ocr-2" else ToolEnv.MINICPM
-    assert command.argv[:2] == [str(tmp_path / "envs" / env / ".venv" / "bin" / "swift"), "sft"]
+    assert command.argv[:2] == [str(tmp_path / "envs" / ToolEnv.MINICPM / ".venv" / "bin" / "swift"), "sft"]
     assert _flags(command.argv[2:]) == expected
     assert command.environ == environ
 

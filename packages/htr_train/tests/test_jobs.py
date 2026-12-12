@@ -1,8 +1,8 @@
 """A run is refused before anything starts when its spec, data, model or resources do not go together: a spec that is
-not YAML, an unpinned Hub model, a local model with a revision or one that does not exist, remote code for any model but
-Unlimited-OCR 2 at its revision, a batch that does not divide, packing without flash attention, a test page or a dev
-volume in training, a missing image or meta line, pairs of another renderer, a draft's responses from another target,
-a draft's target from the Hub or its layers outside it, a LightOnOCR-3 run reading a page otherwise than LightOnOCR-3
+not YAML, an unpinned Hub model, a local model with a revision or one that does not exist, remote code asked for, a
+batch that does not divide, packing without flash attention, a test page or a dev volume in training, a missing image
+or meta line, pairs of another renderer, a draft's responses from another target, a draft's target from the Hub or its
+layers outside it, a LightOnOCR-3 run reading a page otherwise than LightOnOCR-3
 reads it (sized by a spec's env, packed, read for CER, or larger than its client sends), and a Spark run with more
 than its one GPU or memory; every shipped spec loads."""
 
@@ -98,19 +98,6 @@ def _sampled_in_order(spec: dict[str, Any], _: Path) -> None:
     spec["data"]["train"][0]["samples"] = 1
 
 
-def _uocr2_logged_to_trackio(spec: dict[str, Any], _: Path) -> None:
-    model = {"repo": "baidu/Unlimited-OCR-2", "revision": "0480966938291445591f69f08a13b041c073a96a"}
-    spec["job"].update(kind="unlimited-ocr-2", model=model, report_to="trackio")
-
-
-def _uocr2_elsewhere(spec: dict[str, Any], _: Path) -> None:
-    spec["job"].update(
-        kind="unlimited-ocr-2",
-        model={"repo": "someone/Unlimited-OCR-2", "revision": "a" * 40},
-        report_to="tensorboard",
-    )
-
-
 @pytest.mark.parametrize(
     ("change", "where", "refusal"),
     [
@@ -125,12 +112,6 @@ def _uocr2_elsewhere(spec: dict[str, Any], _: Path) -> None:
             Where.SPARK,
             "job.minicpm-ocr.trust_remote_code: Extra inputs are not permitted",
             id="remote-code-asked-for",
-        ),
-        pytest.param(
-            _uocr2_elsewhere,
-            Where.SPARK,
-            "Unlimited-OCR 2 runs its own code: only baidu/Unlimited-OCR-2@0480966938291445591f69f08a13b041c073a96a",
-            id="remote-code-of-another-revision",
         ),
         pytest.param(
             _drop_job("freeze_vit"), Where.SPARK, "job.minicpm-ocr.freeze_vit: Field required", id="freeze-vit-unstated"
@@ -166,12 +147,6 @@ def _uocr2_elsewhere(spec: dict[str, Any], _: Path) -> None:
             Where.SPARK,
             "draws samples \\(#N\\) but dataset_shuffle is false",
             id="samples-drawn-in-order",
-        ),
-        pytest.param(
-            _uocr2_logged_to_trackio,
-            Where.SPARK,
-            "transformers 4.52.1, whose TrainingArguments has no trackio project",
-            id="uocr2-to-trackio",
         ),
         pytest.param(
             _set_job(packing=True, attn_impl="sdpa"),
