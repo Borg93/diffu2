@@ -229,7 +229,7 @@ three quarters showed no loss.
 |---|---|---|
 | `steps` | 50 | denoising steps per page: the main speed and quality knob |
 | `guidance_scale` | 2 | how hard guidance pushes toward the caption (`null`: MOSS-Image's own 3, whose ink is too dark against sample pages) |
-| `reference_guidance_scale` | 1 | above 1 also pushes toward the sample page (a third pass a step, so slower; it did not move the hand) |
+| `reference_guidance_scale` | 1 | above 1 also pushes toward the sample page (a third pass a step, so slower; no change of hand by eye on 12 swaps, but on windows at 2 every one took the sample's hand: whole pages are not tested yet, [MOSS.md](MOSS.md), "Guidance") |
 | `engine` | `ours` | what draws a page: `ours`, this pipeline in each actor; `sglang`, an SGLang Diffusion server the run is given by `--sglang-url` (section 13), which takes the steps and the guidance scale and no other setting of this table |
 | `guidance_stop` | 0.5 | the share of the steps after which guidance stops: one pass a step after it. Set 1: the default's half is a quarter faster and read back 2 points worse on 40 pages; 0.75 showed no loss (section 13) |
 | `sampling_shift` | MOSS-Image's own, 5 | the timestep shift |
@@ -413,7 +413,8 @@ guidance over the first half) is 42 passes of the DiT, which take nearly all of 
 | A whole RTX PRO 6000 | not measured | likely 35-50 s a page, 70-100 pages an hour a GPU | a guess until measured below |
 
 Compiling is always worth it (1.5-1.74 times a pass, the same memory and page; section 12). MXFP8 (2.4 times on the
-Spark) changes the ink and letters and is not ready; NVFP4 is not implemented (section 12, TODO.md).
+Spark) changes the ink and letters and is not judged yet; NVFP4 (torchao, tried on Blackwell) made the handwriting less
+legible (section 12).
 
 ### On one workstation with RTX PRO 6000 cards: the quickest real figure
 
@@ -489,7 +490,7 @@ faster (15-32 % a pass) but the page keeps less of the sample's ink and pen, so 
 Space runs on ZeroGPU, whose GPU workers refuse `torch.compile`: it builds a package at start-up on its own GPU (one
 long `@spaces.GPU` call, as Hugging Face's ZeroGPU AoTI guide does) and runs every joint block from it. On ZeroGPU the
 build first failed in Inductor's autotuning ("Both events must be completed before calculating elapsed time"): the
-Space's build waits for each CUDA timing event before reading it (`pagedemo/drawing.py`).
+Space's build waits for each CUDA timing event before reading it (`packages/studio/space/pagedemo/drawing.py`).
 
 ### On Blackwell: what was measured, and what to run (1 Dec 2026)
 
@@ -1188,8 +1189,9 @@ probes' timing, a NetworkPolicy, the device plugin, and more than one GPU.
 ### In diffu-batch
 
 Not built yet. diffu-batch's pod runs `diffu-moss-init` and then `diffu-run` with a fixed list of arguments
-(`packages/runner/src/diffu_batch_runner/main.py`), on an image built from this repository's inference image, which
-holds no SGLang. Two ways in; the first is the one `deploy/sglang/` is written for.
+(`packages/runner/src/diffu_batch_runner/main.py` in diffu-batch's own repository, not this one), on an image built
+from this repository's inference image, which holds no SGLang. Two ways in; the first is the one `deploy/sglang/` is
+written for.
 
 **A campaign as clients of long-lived servers.** The servers are applied once (`disaggregated.yaml` or
 `server.yaml`) and stay up; a campaign's pods draw nothing themselves. It needs:
