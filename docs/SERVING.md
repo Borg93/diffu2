@@ -100,10 +100,14 @@ RAY_ENABLE_UV_RUN_RUNTIME_ENV=0 uv run --with httpx python runs/htr/hub/ray_read
 
 Both write one row a page (`id`, `raw`, tokens, seconds, `finish_reason`) and a summary line with pages a second.
 
-- **Ray Data costs nothing when one actor holds the in-flight window**: 9.27 / 9.31 pages a second through
+- **Ray Data costs nothing when one actor holds a server's in-flight window**: 9.27 / 9.31 pages a second through
   `ray_read.py` against 9.32 / 9.30 through the plain client (pool pages, 128 in flight).
+- **A second card doubles it**: two servers (one a card, `FRACTION` 0.5 each) behind one feed read 22.64 / 22.42
+  pages a second against 11.32 / 11.23 for one card (2,000 pool pages, 128 in flight a server, the default setting;
+  `runs/htr/hub/two_cards.sh`). `ray_read.py` starts one actor a server, each with its own connection pool and its
+  own block of pages; one actor for both servers failed with dropped connections.
 - **Do not use `ray.data.llm`'s `HttpRequestProcessorConfig` for this**: in Ray 2.59 it sends a batch's requests one
-  after the other (1 to 4 in flight), so the server idles. `ray_read.py` explains the shape that works: one actor,
+  after the other (1 to 4 in flight), so the server idles. `ray_read.py` explains the shape that works: one actor a server,
   an `asyncio` semaphore of `IN_FLIGHT` a server, batches of `IN_FLIGHT` rows.
 - The client side is light: at 128 in flight vLLM's engine uses 1.1 CPU cores, its API server 0.7, the client 0.1,
   and the GPU is at 100 % and 300 W throughout. More API server processes or CPU threads did not help.
