@@ -79,22 +79,22 @@ test: 48 held-out items or more, a different other scribe each, scored and looke
       speed.
 - [ ] Choose the attention kernel (`sdpa_kernel`: cuDNN, flash) and measure it with a sample on the page: attention is
       about 35-45 % of a compiled pass at our 10-16k tokens. Exact, no fidelity cost.
-- [ ] The step cache with warm-up steps and a cap on skips in a row (as Cache-DiT's 4 and 3), thresholds 0.05-0.24,
-      on the compiled package; UniPC in 16 steps and the first-block cache each saved 44-47 % on two pages and one
-      seed: more pages and seeds before either becomes a default. TaylorSeer and MagCache are not measured.
+- [ ] Step caches: TaylorSeer and MagCache are not measured (40-page set). UniPC and the first-block cache were
+      measured on it, read back worse (1.7 and 4 points) and were removed on 12 Dec 2026 (INFERENCE.md, section 12).
 - [ ] `torch.compile`/AOTInductor with `emulate_precision_casts=True`: may bring a compiled page closer to the eager one.
 - [ ] MXFP8 (2.41x compiled, lighter ink, some letter forms changed): its scale rounds down (amax/scale in [256, 512)
       while E4M3 stops at 448, clipping up to 12.5 %): try rounding up (RCEIL), re-measure with a sample on the page and
       judge against bf16 compiled; its AOTInductor package fails at run time (PyTorch's `isIntList()` assert).
 - [ ] Guided cond and uncond passes as one batch-2 call: fewer weight reads a step.
-- [ ] `diffu-generate` has no flags for `precision`, `sampler`, `cache` or `aoti_package` (draw settings only).
+- [ ] `diffu-generate` has no flags for `precision`, `cache` or `aoti_package` (draw settings only).
 - [ ] Qwen3.5's linear-attention layers run in transformers' reference code (`causal-conv1d` and
       `flash-linear-attention` are not installed), which slows caching and drawing.
 
 ## Scaling (waiting: no scaling work until testing on one machine is done)
 
 - [ ] Profile on the cluster's Blackwell GPUs (Morgan, `~/diffu_queue/morgan_test.tar.gz`): bf16 against MXFP8 +
-      compiled blocks, actors per card; then NVFP4 and fused QKV projections.
+      compiled blocks, actors per card. (NVFP4 was tried and read back less legible; fused QKV projections were
+      removed on 1 Dec: INFERENCE.md.)
 - [ ] A crop is drawn one per call and one actor does everything in turn: batch same-size crops, and split the work into
       stages with their own resources (encode, denoise, read-back, labels and sink); the line repair as such a stage.
 - [ ] `diffu-run` writes ALTO and PAGE only: the page readers' formats come from `diffu-reader-set --xml` on its export.

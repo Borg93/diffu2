@@ -24,7 +24,7 @@ full fine-tune of its DiT.
 - **Distillation** (`diffu-moss-distill`): LoRA students that draw a page in 8 steps without guidance; with `--swap` a
   share of the samples come from another page. The Space's fast mode draws with the first student.
 - **Faster drawing**, each an option of the draw settings and off by default: compiled joint blocks, MXFP8 (Blackwell
-  GPUs), AOTInductor packages (`diffu-moss-aoti`), step caches and the UniPC sampler.
+  GPUs), AOTInductor packages (`diffu-moss-aoti`) and step caches (TaylorSeer, MagCache).
   [docs/INFERENCE.md](docs/INFERENCE.md), section 12.
 - **The readers** (`packages/htr_train`): training and scoring the page and line readers the pages are made for, and
   curating real scans with machine-made labels into training sets (`packages/curate`).
