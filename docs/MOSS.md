@@ -44,18 +44,15 @@ model we draw with, what it is trained on and how it is trained and distilled. H
   (`transformer.py`: `token_positions`), read from its `config.json`: `over`, MOSS-Image's own, centre on centre, each
   sample token at the place of the page token under it, as suits an image to edit; or `above`, the sample's rows moved
   up so that its last row lies one above the page's first, its columns centred, nothing over the page. A sample page
-  holds other lines at the page's places; in the sibling pilot (11-12 Nov) a page drawn with another scribe's sample
-  took that hand in 7 of 8 swaps with the sample above (from Base; mean gap +0.104), in 6 of 8 laid over (+0.036), and
-  in 1 of 8 for run B, trained with the sample laid over and any page of the volume as the sample. The released models
-  were not trained with references, so a model directory takes one only when its DiT was. `MossReferenceEncodeStep`
+  holds other lines at the page's places, so `above` is what the current model trained with (the sibling pilot:
+  MOSS_RUNS.md). The released models were not trained with references, so a model directory takes one only when its
+  DiT was. `MossReferenceEncodeStep`
   encodes a reference on its own grid after the page pipeline's `ReferenceGridStep` has sized it by the rule the DiT was
   trained on, which the model index names (`sample_size`, below; 0.5 MP when it names none), and the Layout prompt names
   "the sample image" where the caption cites `<ref_image_0>` (without a reference the citation is dropped). Reference
   guidance (`--reference-guidance`) adds a pass without it.
 - **The sample's size** (`sample_size`, `diffu_page/draw/sample.py`): `half`, the first rule, shrinks a sample under
-  0.5 MP (`as_reference`) whatever its target, so a 1 MP page's sample shows its hand at about 0.7 of the page's
-  scale and a window's at well under half (measured on real rows: a 23-25 px line pitch beside the window's 63 px).
-  `legible` sizes it at the target's writing scale: a whole page's sample at the target's pixel count, a window's a
+  0.5 MP whatever its target (too small to show a window's hand). `legible`, the current models' rule, sizes it at the target's writing scale: a whole page's sample at the target's pixel count, a window's a
   window of the sample page at the target's line pitch and size, cut around the middle of its lines (a line's box is
   its slot of one pitch, so a pitch is the boxes' median height). A training records its cache's rule beside each
   checkpoint (`export.json`, `adapter.json`), `diffu-moss-init` writes it into the model index when it is not `half`,
@@ -84,9 +81,10 @@ sample is the same scribe's for certain) and as many whole pages, in the content
 data"). The [README](../README.md) has the commands that fetch it and write its model directory.
 
 - **What it draws**: the layout and the text as given; the paper, the kind of scan (colour or greyscale) and the pen's
-  weight from the sample. The letter forms follow the sample on some kinds of page (short entries, as in the
-  16th-century accounts) and not on running text, where every sample gives a regular cursive of the page's period. On
-  the demo Space's new pages, laid out as boxes, the hand does not follow, and a faint sample's ink comes out too dark.
+  weight from the sample. The letter forms follow the sample on windows (38 of 48 held-out windows lean to another
+  scribe's sample by strokes; 16 of 16 with the sample's influence turned up to 2) and not on whole pages (+0.070 against
+  a real page's +0.174), nor on the demo Space's templates; a faint sample's ink comes out too dark. The table "What
+  works and what does not" in MOSS_RUNS.md is the current state.
 - **How it is asked**: a whole page at 2 MP (`--whole-page --page-megapixels 2`, a job's `page_pixels`), the sample
   page in the `sample` form (nothing named in the prompt: the look comes from the sample alone).
 - **Earlier models**: run B (`Gabriel/diffu-moss-r6b`, 1 MP, the sample laid over the page) and the hand adapters
@@ -108,9 +106,11 @@ was drawn with, at 50 steps:
 At 3 the ink is too dark and the strokes too thick. The words are the same at 3.0, 2.0 and 1.5 by reading; at 1.5 a
 few capitals and one number change form, so 2 was taken over 1.5. Another page's sample is
 followed at 2.0 as at 3.0 and its ink more closely (the twelve swaps; read back, mean CER 0.034 against 0.030).
-Nothing tried beat plain guidance 2: adaptive projected guidance changed nothing or drew guidance 2's page, and
-reference guidance (`--reference-guidance` 2 or 3, a third pass a step) moved the paper's tint slightly and the hand
-not at all.
+Nothing tried beat plain guidance 2 for the ink: adaptive projected guidance changed nothing or drew guidance 2's
+page, and neither the negative prompt (tags or empty), the block-22 skip nor a colour palette in the prompt moved it.
+Reference guidance (`--reference-guidance`, a third pass a step) looked like no change of hand on 12 swaps judged by
+eye (18 Nov); on windows scored by strokes, the sample's influence at 2 made 16 of 16 take the other scribe's hand
+(12 Dec). Whole pages at scale 2 are the open test.
 
 Guiding only the first half of the steps (`--guidance-stop 0.5`; the Space's `GUIDED_SHARE`) drew the same page in about
 a quarter less time (the ink and the words are settled in the first half); over the first third a letter lost four of
@@ -120,116 +120,69 @@ its fifteen lines. The demo Space draws its guided pages so, 28 steps at guidanc
 
 Built on CPU by diffu-page's builders, cached once on the GPU by `diffu-moss-cache-pairs`.
 
-- **Style pairs** (`python -m diffu_page.data.style_pairs`, the first reference pilots' data):
-  a training crop (`diffu_page.data.build_crops`) and a crop of its own or its facing page sharing none of its lines,
-  the target's caption describing the reference's measured hand, ink and paper (`data_pages/style_pairs_v3d`). The
-  cache leaves out the pairs whose reference repeats a target's line (85 of v3d's).
 - **Page pairs** (`python -m diffu_page.data.page_pairs`, the full fine-tune's data): every single page of the
-  handwritten GT (an opening split into its two; a scan wider than tall that its lines cannot split skipped and counted,
-  never a page), cut at `--megapixels` (1 MP by default; 2 MP for every training since 9 Nov) exactly as `diffu-generate
-  --whole-page` plans it and prompted as drawing prompts it, with a sample page of its own volume sharing none of its
-  lines (`--sample-pick nearest`: the other page of its opening, else the closest scan, the same scribe more often than
-  a page drawn at random). Whole volumes are held out (`val.jsonl`, `val_eval/` for `diffu-evaluate`); prompts past
-  4,096 tokens are skipped and counted; scans run in parallel and a stopped build resumes from the scans it recorded
-  (`scanned/`); `build.json` records the settings and what became of every scan, page and window. The build holds no
-  planned page: of each scan it keeps its pages' small entries (id, volume, windows, too long or not, the lines' texts
-  as digests), pairs and splits by them, and writes each manifest row from its scan's record, so its memory grows by
-  about 28 MB per 10,000 scans (7.8 GB when it held the planned pages); `page_pair_forms` likewise holds no row but the
-  one it writes. `--windows-per-page N` adds up to N windows of each page (whole lines of one column, planned on the
-  single page as diffu-generate plans its crops, cut at the pages' pixels: larger letters), each a row of its own with
-  its page's sample, after the page rows, which stay exactly as without windows. `python -m
-  diffu_page.data.page_pair_forms` gives the rows of a set built before a form every form, in a new manifest beside it
-  (each row planned again from its PAGE file and scan as the build planned it; `--replace <form>` plans a form whose
-  caption changed again), its images as they are. `python -m diffu_page.data.page_pair_samples` gives a manifest's rows
-  legible samples, in a new manifest beside it: each row's sample page cut from its scan at its target's writing scale
-  (`samples/<row id>.jpg`; the row records `sample_size: legible` and its sample page's id), the pitches measured as
-  drawing measures them (the window's on its lines, the sample page's on its whole-page plan's).
+  handwritten GT (an opening split into its two; a scan wider than tall that its lines cannot split skipped and counted),
+  cut at `--megapixels` (2 MP for every training since 9 Nov) exactly as `diffu-generate --whole-page` plans it and
+  prompted as drawing prompts it, with a sample page of its own volume sharing none of its lines (`--sample-pick
+  nearest`: the other page of its opening, else the closest scan). Whole volumes are held out (`val.jsonl`); prompts
+  past 4,096 tokens are skipped and counted; a stopped build resumes from the scans it recorded (`scanned/`);
+  `build.json` records the settings and what became of every scan, page and window. `--windows-per-page N` adds up to N
+  windows of each page (whole lines of one column, cut at the pages' pixels: larger letters), each a row with its
+  page's sample. `python -m diffu_page.data.page_pair_forms` gives an older set's rows every prompt form, and `python -m
+  diffu_page.data.page_pair_samples` gives a manifest's rows legible samples (each row's sample page cut at its
+  target's writing scale, `samples/<row id>.jpg`).
 
       python -m diffu_page.data.page_pairs --gt-root <GT folder> --model runs/moss/base \
           --out data_pages/page_pairs_2mp --megapixels 2.0 --sample-pick nearest --workers 8 --windows-per-page 2
-      python -m diffu_page.data.page_pair_samples --pairs data_pages/page_pairs_many_1mp/train_content.jsonl \
-          --out data_pages/page_pairs_many_1mp/train_content_legible.jsonl --workers 4
+      python -m diffu_page.data.page_pair_samples --pairs data_pages/page_pairs_2mp/train.jsonl \
+          --out data_pages/page_pairs_2mp/train_legible.jsonl --workers 4
 
-- **Prompt forms** (`train/pairs.py`: `Variant`, `MIXES`): each pair is cached in one form, fixed per pair by a seed,
-  from one of two mixes (`--mix`). The named mix (the default): a fifth without the reference (`no_reference`: the
-  citation dropped, the look words kept), a fifth with the sample and the look in words (`look`; drawn with
-  `--reference-caption named`), a fifth with the sample and no look words (`plain`; a page pair still names its hand:
-  `--reference-caption hand`, a style pair's `plain`), and two fifths with the sample alone (`sample`: no hand named,
-  no look words, the paper "the paper of the sample image": `--reference-caption sample`). Three of its four forms
-  name a page pair's archive and years, 60 % of the steps, and with them its hand: trained on them, the eight-hands and
-  the many-volumes fine-tunes drew a page's hand from its name and left their samples unread (1 of 12 swaps followed
-  its sample). The content mix (`--mix content`) names no archive, years or hand in any form: three fifths `sample`,
-  a fifth `sample_look` (the sample and the look in words: "Create a flat, evenly lit greyscale archival scan of a
-  new handwritten page in the hand, ink and paper of the sample image. The light grey paper carries 40 lines of
-  cursive handwriting in black ink.": `--reference-caption sample_look`) and a fifth `generic`, without the sample and
-  naming nothing, neither archive, years nor look ("Flat, evenly lit archival scan of a handwritten page. The paper
-  carries 40 lines of cursive handwriting."; the reference dropped, as guidance needs). Every page-pair build plans
-  all six forms; `page_pair_forms` adds the two new ones to an older set's rows. A style pair's caption names no hand,
-  so its plain and sample forms differ in the paper alone (`sample_caption.py` drops the look words and names the
-  sample image); it describes its reference's hand in words, so it has no `sample_look` or `generic` form, and the
-  cache refuses the content mix for it.
+- **Prompt forms** (`train/pairs.py`: `Variant`, `MIXES`): each pair is cached in one form, fixed per pair by a seed.
+  The current models use the content mix (`--mix content`), which names no archive, years or hand: three fifths
+  `sample` (the sample alone; the paper "the paper of the sample image": `--reference-caption sample`), a fifth
+  `sample_look` (the sample and the look in words: `--reference-caption sample_look`) and a fifth `generic`, without
+  the sample and naming nothing ("Flat, evenly lit archival scan of a handwritten page. The paper carries 40 lines of
+  cursive handwriting."). The older named mix (the default) names a page's archive and years, and with them its hand:
+  models trained on it drew the hand from the name and left their samples unread. Style pairs
+  (`diffu_page.data.style_pairs`), the first reference pilots' data, have no content forms.
 - **The cache** (`diffu-moss-cache-pairs`): each entry encoded exactly as drawing encodes it, by the model directory's
-  own components loaded as the page pipeline loads them; one safetensors file per entry, written whole, so a stopped
-  run resumes; `entries.jsonl` and `cache.json` last. `--limit`, `--mix`, `--every-form` (a validation set: every
-  form of the mix), `--latents-only` (no text encoder: for `--encode-text`), `--restyle-share s` and
-  `--hand-restyle-share s`, each that share of the sample-form entries, picked apart (an entry may take both, a hand
-  change first): a look change for the page and its sample alike (`train/restyle.py`: microfilm, colourised or
-  tinted, each image's own ink and paper mapped onto the drawn tones, no pixel moved), so a page's look cannot come
-  from its hand, or a hand change for both alike (`HandRestyle`): the strokes half a pixel thinner to a pixel thicker
-  (the ink coverage above the paper's grain spread or shrunk by that fraction of a pixel and laid on in the strokes'
-  own colour; a whole pixel or two thinner broke 1 MP pages' 1-2 px strokes up or erased them), the page sheared about
-  its middle row, and scaled across by 0.85-1.15 and fitted back to its pixel count on the grid, the target's Layout
-  prompt moved with it (each box the bounding box of its sheared and scaled corners). A shear moves the lines near a
-  page's top and bottom furthest, so the slant is drawn within the room each page's lines leave: the largest slant,
-  up to 10 degrees, at which every moved box stays on the page and no two lines run into each other (`slant_bound`),
-  the drawn slant's share of 10 degrees taken of it, and none on a page with under a degree of room, whose stroke and
-  width still change; scaling across moves the page's edges with its lines and never moves one off. Drawn so, none of
-  3,000 rows of the many-volumes set is refused (55 % were with a slant drawn up to 10 degrees on every page): 16 % have
-  no room for a slant, the room is 2.7 degrees on the median page and 3.5 on the median window, and the slants taken
-  are 1.8 degrees on average. A change that would still move a line's box off its page or onto another's is refused,
-  the entry cached without it and the reason recorded. Each entry records its changes (a hand change its slant and
-  its page's room), the cache's record the mix, how its samples were sized (`sample_size`, one rule for every pair),
-  the changes made, the pages with no room for a slant and the refusals; a cache without them is written as before.
-  `diffu-draw-pairs` draws an entry back from its sample in its hand and look. `--shard i --shards N` caches one Nth
-  of the plan, one run a GPU, into one directory; a last run without them indexes it ([MOSS_HPC.md](MOSS_HPC.md)).
+  own components; one safetensors file per entry, written whole, so a stopped run resumes; `entries.jsonl` and
+  `cache.json` last. `--limit`, `--mix`, `--every-form` (a validation set: every form of the mix), `--latents-only`
+  (for `--encode-text`), `--shard i --shards N` ([MOSS_HPC.md](MOSS_HPC.md)). `--restyle-share s` gives that share of
+  the sample-form entries a look change for the page and its sample alike (`train/restyle.py`: microfilm, colourised or
+  tinted, no pixel moved), so a page's look cannot come from its hand; `--hand-restyle-share s` a hand change for both
+  alike (`HandRestyle`: strokes half a pixel thinner to a pixel thicker, a shear within the room the lines leave,
+  `slant_bound`, up to 10 degrees, and a scale across of 0.85-1.15, the Layout boxes moved with it; a change that would
+  move a box off its page or onto another's is refused and recorded). Each entry records its changes, the cache's
+  record the mix and the sample-size rule. `diffu-draw-pairs` draws an entry back from its sample.
+
+      diffu-moss-cache-pairs --model runs/moss/base --pairs data_pages/page_pairs_2mp/train_legible.jsonl \
+          --out data_pages/cache_2mp --mix content --restyle-share 0.5
+
 - **Sibling pairs** (the sample-above model's set): each window with the other window of its own page as its sample,
-  cached from `train_siblings.jsonl` beside as many whole pages. Their builders (`sibling_pairs.py`,
-  `sibling_cache.py`) are kept with the runs on the cluster, not in this repo yet.
-- **A sample per text region** (an experiment, not yet trained): each handwritten text region of a target (the lines
-  of one PAGE `TextRegion`, a line's `block` in the set's records; a table's lines one region; its box the bounding
-  box of its lines' slots, the boxes the Layout prompt gives) gets a crop of another region of its own page in place of
-  the whole sample: a window's from its sibling window (the window its row names as its sample, else another window of
-  its page sharing none of its lines), a whole page's from its own other regions, never a region's own lines. A crop is
-  the source region scaled so its line pitch is the target region's, at most the target box's size and 512 x 512 px,
-  cut from its top-left corner, each a reference of its own placed over the region's box or beside the page in its rows
-  (`reference_offsets`; `diffu_page.draw.line_samples.plan_region_crops`). `diffu_page.data.region_crop_pairs` plans
-  and cuts them on the CPU from a finished cache of page pairs and its set's `scanned/` records, each source in its
-  entry's look change, and leaves out (counting) the entries drawn without a sample, those with a hand change, windows
-  without a sibling and targets with no region to serve, and with `--windows-only` (the pilot's; off by default) the
-  whole-page targets too, counted as `whole page`; `diffu-moss-cache-region-crops` encodes only the crops by the
-  VAE (`region_crop_0`, ... beside the first cache's target latents and prompt embeddings, `--shard`/`--shards` as the
-  cache's), and `diffu-moss-train-ref --full --region-crops over|beside` trains on it, the loss unchanged, the place
-  written into the checkpoints' `config.json` as `region_crops`. Such a training puts every crop at reference index 1,
-  told apart by its offset alone (the sample-above model knows index 1 only, and a page has tens of crops), and
-  records it in the same `config.json` as `region_crop_index: shared`, which the DiT's forward reads, so drawing with
-  the checkpoint places offset references the same way with nothing more to pass; `own`, the default and what every
-  other config loads as, keeps reference `k` at `k + 1`, as does a reference without an offset under either. Every
-  cache, run and model without them is as before.
+  cached beside as many whole pages. Their builders (`sibling_pairs.py`, `sibling_cache.py`) are kept with the runs on
+  the cluster, not in this repo yet.
+- **A sample per text region** (experiments; on whole pages the crops' hand is not read: MOSS_RUNS.md): each
+  handwritten text region of a target (the lines of one PAGE `TextRegion`; its box the bounding box of its lines' slots)
+  gets a crop of another region, scaled so its line pitch is the target region's, up to the target box's size (`--max-width`,
+  `--max-height`, 512 px by default; 4096 takes a region whole), placed over the region's box or beside the page (`reference_offsets`;
+  `diffu_page.draw.line_samples.plan_region_crops`). A window's crop comes from its sibling window; a whole page's from
+  its sample page with `--pages-from-sample` (its own other regions are mostly page numbers and headings).
+  `diffu_page.data.region_crop_pairs` plans and cuts them on the CPU from a finished cache and its set's `scanned/`
+  records, leaving out (counted) entries without a sample, with a hand change, or with no region to serve
+  (`--windows-only` leaves out whole pages). `diffu-moss-cache-region-crops` encodes the crops beside the first cache's
+  latents and prompts (sharded); `--keep-sample` keeps the whole sample too, `--paper-sample` takes its writing out
+  (`diffu_moss.paper.paper_only`), `--ink-crops` encodes each crop as its writing on flat white
+  (`diffu_moss.paper.ink_only`) and `--bind-prompt` names each crop in the prompt. `diffu-moss-train-ref --full
+  --region-crops over|beside` trains on it, every crop at reference index 1 told apart by its offset
+  (`region_crop_index: shared` in the checkpoint's `config.json`, which drawing reads).
 
-      python -m diffu_page.data.region_crop_pairs --cache data_pages/cache_above_2mp --out data_pages/crops_over \
-          --place over --windows-only
-      diffu-moss-cache-region-crops --cache data_pages/cache_above_2mp --crops data_pages/crops_over/region_crops.jsonl \
-          --out data_pages/cache_crops_over
+      python -m diffu_page.data.region_crop_pairs --cache data_pages/cache_pages --out data_pages/crops_pages \
+          --place over --max-width 4096 --max-height 4096 --pages-from-sample
+      diffu-moss-cache-region-crops --cache data_pages/cache_pages --crops data_pages/crops_pages/region_crops.jsonl \
+          --out data_pages/cache_pages_paper --keep-sample --paper-sample
       diffu-moss-train-ref --full --transformer $RUN/checkpoints/step_010257/transformer \
-          --cache data_pages/cache_crops_over --region-crops over --out runs/pilot_crops/over --steps 480
-
-      diffu-moss-cache-pairs --model runs/moss/base --pairs data_pages/style_pairs_v3d/train.jsonl \
-          --out data_pages/cache_moss_ref_v3d --limit 4000
-      diffu-moss-cache-pairs --model runs/moss/base --pairs data_pages/page_pairs_eight/train_bal_sample2.jsonl \
-          --out data_pages/cache_moss_eight_bal_restyle --restyle-share 0.5
-      diffu-moss-cache-pairs --model runs/moss/base --pairs data_pages/page_pairs_many_1mp/train_content_legible.jsonl \
-          --out data_pages/cache_moss_content_train --limit 12000 --mix content --restyle-share 0.5 \
-          --hand-restyle-share 0.5
+          --cache data_pages/cache_pages_paper --region-crops over --out runs/pages_sample/over --steps 1500
 
 ## Reference training (`diffu-moss-train-ref`, our own loop)
 
@@ -241,13 +194,8 @@ KohakuMossTrainer has no reference or editing training, so the sample page needs
   (`train/sigmas.py`; under 1 towards the clean end, where letter strokes are decided); the validation stays at MOSS's
   levels, so runs compare.
 - **A LoRA** (the default): rank 32, alpha 32, the 1715 hand LoRA's modules and optimizer (AdamW 1e-4, constant after
-  50 warmup steps), the joint blocks checkpointed; `diffu-moss-export-ref` merges a checkpoint into Base for
-  `diffu-moss-init`.
-
-      diffu-moss-train-ref --transformer $BASE/transformer --cache data_pages/cache_moss_ref_v3d \
-          --val-cache data_pages/cache_moss_ref_v3d_val --out runs/moss_ref_pilot/lora --steps 1500
-      diffu-moss-export-ref --transformer $BASE/transformer \
-          --checkpoint runs/moss_ref_pilot/lora/checkpoints/step_001500 --out runs/moss_ref_pilot/export_step_001500
+  50 warmup steps), the joint blocks checkpointed; `diffu-moss-export-ref` merges a checkpoint into the DiT for
+  `diffu-moss-init`. The Old Swedish LoRA trained so on the sample-above DiT.
 
 - **The full fine-tune** (`--full`, `train/full.py`): every weight of the DiT, by MOSS-Image's own recipe (its
   technical report, Appendix A.2 and Table 7): Muon on the joint blocks' weight matrices (`train/muon.py`: Nesterov
@@ -269,12 +217,13 @@ KohakuMossTrainer has no reference or editing training, so the sample page needs
   so drawing reads it). `--decay-steps N --decay-to s` winds the learning rate down over the last N steps;
   `--stop-at` trains to a step, saves and stops with the schedule still the whole run's, so a chain of short jobs
   trains as one long job would; `--caption-dropout p --negative <embeddings>` replaces a share of the prompts by the
-  negative prompt guidance draws against (a 480-step pilot showed no difference).
+  negative prompt guidance draws against (2,000 steps to the empty prompt: lighter ink on held-out pages, darker on the
+  Space's templates; not adopted).
 
-      diffu-moss-train-ref --full --transformer $BASE/transformer --cache data_pages/cache_moss_ref_v3d \
-          --val-cache data_pages/cache_moss_ref_v3d_val --out runs/moss_ref_full/full --steps 500
-      diffu-moss-init --base $BASE --transformer runs/moss_ref_full/full/checkpoints/step_000500/transformer \
-          --out runs/moss/ref_full
+      diffu-moss-train-ref --full --transformer $BASE/transformer --cache data_pages/cache_2mp \
+          --val-cache data_pages/cache_2mp_val --out runs/moss_full/full --steps 500 --reference-place above
+      diffu-moss-init --base $BASE --transformer runs/moss_full/full/checkpoints/step_000500/transformer \
+          --out runs/moss/full
 
 - **Prompts encoded in the step** (`--encode-text`, either kind): the frozen text encoder, loaded as the cache loads it
   (`train/cache.py`: `PromptEncoder`), encodes each sample's prompt in its step, the cached embeddings bit for bit, so
@@ -313,8 +262,8 @@ file holding `prompt_embeds`). Under `torchrun` every rank holds teacher and stu
 gradients; `--stop-at` and `--resume latest` chain short jobs.
 
     torchrun --standalone --nproc-per-node 4 -m diffu_moss.train.distill --teacher models/dit/diffu-moss-above \
-        --cache <cache> --negative <negative.safetensors> --out runs/distill/g --rank 128 --learning-rate 1e-4 \
-        --steps 400 --samples-per-step 16 --guidance-scale 2.0 --swap 0.5
+        --cache <cache> --negative <negative.safetensors> --out runs/distill/i --rank 128 --learning-rate 1e-4 \
+        --steps 400 --samples-per-step 16 --guidance-scale 1.5 --matching 1.0
 
 - **The LoRA** (default rank 64, learning rate 2e-5) adapts the reference LoRA's modules and the layers that read the
   noise level (`DISTILL_TARGETS`): a student steps much further from a level than its teacher does. A checkpoint is
@@ -323,7 +272,8 @@ gradients; `--stop-at` and `--resume latest` chain short jobs.
   update is smaller than bfloat16's rounding step for most weights, and a merge into bfloat16 drops it there (the
   first student merged was paler and thinner). `cast_lora` casts the LoRA's own weights to bfloat16: left in the
   float32 they train in, PEFT casts every adapted layer's input to float32 and back, which added 73 % to a pass;
-  cast, the same page 18-27 % faster a pass. The demo Space loads its student so and switches it on for a fast page.
+  cast, the same page 18-27 % faster a pass. A student trained at rank 128 and learning rate 1e-4 survives a merge
+  (the same page, about a tenth sooner): the demo Space merges student i into a copy of the DiT for its fast mode.
 - **`--swap s`**: that share of a run's samples take their sample page from another page of the cache (a layout and
   text with a look that is not its own, as a new page is drawn), logged as page<-donor.
 - **`--matching w`** adds a distribution-matching term (DMD, arXiv 2311.18828; DMD2's 5 fake updates a step, arXiv
@@ -339,35 +289,27 @@ gradients; `--stop-at` and `--resume latest` chain short jobs.
   (the unweighted term) and `fake_loss`; a checkpoint keeps the fake score in `fake_score/`, and `--resume` goes on
   from it. Cost a sample at 8 student steps against about 21 DiT passes today: 3 more without gradients and 5 fake
   updates of about 4 passes each, so about twice the step; memory about 5 GB more a GPU at rank 128 (the fake LoRA's
-  1.3 GB in float32, its gradients and AdamW's two moments). Not run on the real model yet.
-- **A student copies its teacher's ink**, so the teacher's guidance decides it: the first student (**a**, teacher at
-  guidance 3, stopped at step 116) draws its teacher's dark ink (9.5 from the sample's on the held-out pages); **d**
-  and **e** (rank 128, learning rate 1e-4, 400 steps of 16, teachers at 2.0 and 1.5) became their teachers by step
-  200 (5.4 and 3.3 from the sample against the teachers' 5.2 and 3.2). On the demo Space's new pages, where the
-  sample is never the page's own, neither is closer in ink than the first student, which the Space keeps. **g** and
-  **h** (`--swap 0.5`) test whether a student taught from other pages' samples follows a sample there; they were
-  queued on 20 Nov and are not judged yet. Guidance on a student darkens its ink and sharpens its text, at twice the
-  passes.
+  1.3 GB in float32, its gradients and AdamW's two moments).
+- **`--matching-whole`** matches the page the student draws from noise through all its steps (gradients through the
+  last `--matching-grad-steps` of them), as published few-step distillations do; with `--matching-pull velocity`,
+  `--matching-level-beta 2.5` (the matching level drawn from Beta(2.5, 1)), `--beta1 0`, one fake update a step and
+  `--start <checkpoint>` (a student's LoRA as the start, its steps changed) it is student j's recipe.
+- **The students that count** (MOSS_RUNS.md, "Distillation"): a student copies its teacher's ink, so the teacher's
+  guidance decides it (a, d, e). **i** (e's recipe, rank 128, learning rate 1e-4, teacher guidance 1.5, 400 steps of 16,
+  `--matching 1.0`) draws clean pages in 8 steps and is the Space's fast mode. **j** (from i, 4 steps, matching alone at
+  learning rate 5e-6, teacher guidance 2, 600 steps) is the cleanest: 218 of 219 lines over three seeds. No student
+  follows a sample's ink or hand better than the model itself.
 
 ## Jobs
 
 Every GPU step goes through `jobs/spark_guard.sh` (one GPU job at a time on the DGX Spark, whose 128 GB are shared by
 CPU and GPU).
 
-- `jobs/moss/run_ref_pilot.sh`: the LoRA on the Spark: Base as a model directory, the caches, a 5-step smoke run, the
-  training, the export and model directory, 8 held-out crops drawn with and without their reference.
-- `jobs/moss/run_ref_full.sh`: the full fine-tune on the Spark: a smoke run, the overfit test (300 steps on 8 pairs,
-  its loss and drawings read against stated pass criteria), the training, its model directory and the held-out crops.
 - `jobs/moss/hpc_full.sbatch.example`: a Slurm template for the full fine-tune over several GPUs, the one the
   Leonardo runs' scripts follow ([MOSS_HPC.md](MOSS_HPC.md)).
-- `jobs/moss/run_content_pilot.sh`: the content pilot on the Spark (run before 7 Nov): from Base, on the
-  55-collection 1 MP page pairs less `GT-RA_landskapshandlingar_20260227` (the scans of `..._20260220` again), the
-  content forms and legible samples added on CPU, caches of 12,000 training rows in the content mix with look and
-  hand changes for half the sample-form entries each, 2,500 steps of one sample, and the model directory
-  (`sample_size: legible`). Its look followed the sample and its hand did not.
-
-      mkdir -p runs/moss_content_pilot && setsid nohup jobs/moss/run_content_pilot.sh \
-          >> runs/moss_content_pilot/run.log 2>&1 < /dev/null &
+- `jobs/moss/run_ref_pilot.sh`, `run_ref_full.sh`, `run_content_pilot.sh`: the first pilots on the Spark (a LoRA, a full
+  fine-tune with its overfit test, and the 1 MP content pilot, before 7 Nov); kept as worked examples of the whole
+  chain from caches to model directory, superseded as recipes (MOSS_RUNS.md, "Superseded runs").
 
 ## What keeps training and drawing consistent
 
