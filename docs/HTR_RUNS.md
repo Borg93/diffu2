@@ -66,7 +66,7 @@ script again resumes after the last finished step.
    - **Jev's card, checked without a GPU:** its `pip install` works in a clean environment, but pulls Pillow 13.0.0
      against the pairs' 12.2.0, so the card pins Pillow; both draw the same pixels (25 renders checked). The card's
      recipe redraws 200 of 200 smoke pairs' renderings pixel for pixel.
-   - **Jev and the draft are checked the same way once published**, by `runs/htr/verify/watch.sh` (tmux `htr:verify`):
+   - **Jev and the draft are checked the same way once published**, by `runs/htr/verify/watch.sh` (deleted, in git history) (tmux `htr:verify`):
      Jev on 2,000 test pairs (AUROC, renders redrawn), the draft served beside the reader against the reader alone
      (identical readings, spec_decode counters, speed). Results in `runs/htr/verify/check_*.log`.
 3. **Jev's sets.**
@@ -223,7 +223,7 @@ script again resumes after the last finished step.
      checkpoint), TrOCR's readings, the reader's second-best readings.
    - Its card has the table, the limit, setup and a transformers example (scores within 0.01 of vLLM's on 60 pairs);
      TensorBoard curves are in the repo's `runs/`.
-6. **A longer draft (11 Nov 17:43, `runs/htr/dspark_ft.sh`, tmux `htr:dsparkft`).** **Stopped 11 Nov 22:45 at the user's request** (they want GPUs 1 and 2 for other work), at step ~52,000 of 134,550: the wrapper killed first so it could not retry, the trainer by SIGTERM (it saved `output/interrupted`), then its vLLM. Kept on disk: `output/0`, `output/1` (epochs 1 and 2 of 3), `checkpoint_best`, `epoch1_step4484`, `interrupted`; none compared with the published draft yet. The published draft was still
+6. **A longer draft (11 Nov 17:43, `runs/htr/dspark_ft.sh` (deleted, in git history), tmux `htr:dsparkft`).** **Stopped 11 Nov 22:45 at the user's request** (they want GPUs 1 and 2 for other work), at step ~52,000 of 134,550: the wrapper killed first so it could not retry, the trainer by SIGTERM (it saved `output/interrupted`), then its vLLM. Kept on disk: `output/0`, `output/1` (epochs 1 and 2 of 3), `checkpoint_best`, `epoch1_step4484`, `interrupted`; none compared with the published draft yet. The published draft was still
    improving after its 3 epochs (held-out acceptance length 6.76 / 7.98 / 8.65), so it is trained 3 more, started from
    its weights (`--from-pretrained`, into `runs/htr/dspark-ft`), at a learning rate of 3.75e-5: speculators' own study
    of training a trained DSpark draft further (docs/research/dspark-qwen3-4b-code-finetune-lr-ablation, at the
@@ -299,7 +299,7 @@ text (Nemotron 5.7 %) and at 56 and 59 % on the 26 table pages (14.1 %); how it 
 - `nemotron-parse-more` ended 14 Nov 18:16 (dev loss 1.167, never under the first run's 1.155) and read the 200 pages
   with the guard at **6.73 %** (WER 18.8 %): better than the first run's 7.55 % in spite of its dev loss. Score test pages;
   the dev loss misleads here.
-- **Pretraining on 139,937 pool pages whose cut is trusted (18 Nov 08:14):** one epoch on them (`nemotron-parse-trusted-pretrain`, 12.7 h on GPUs 1 and 2), then the GT fine-tune as `nemotron-parse-all` (`nemotron-parse-trusted-finetune`, 9.6 h): **6.92 %** (WER 18.61 %) against 7.55 % without pool pages (gain 0.63 points, 95 % interval +0.14 to +1.16), 7.18 % after the unfiltered Svea pretraining and 6.73 % for 4 GT epochs alone. `nemotron-parse-trusted-more` (2 more GT epochs) follows in the same queue (`runs/htr/trusted_pretrain.sh`). Page by page: `runs/htr/curate/prototypes/compare_reads.py`; details in CURATION.md.
+- **Pretraining on 139,937 pool pages whose cut is trusted (18 Nov 08:14):** one epoch on them (`nemotron-parse-trusted-pretrain`, 12.7 h on GPUs 1 and 2), then the GT fine-tune as `nemotron-parse-all` (`nemotron-parse-trusted-finetune`, 9.6 h): **6.92 %** (WER 18.61 %) against 7.55 % without pool pages (gain 0.63 points, 95 % interval +0.14 to +1.16), 7.18 % after the unfiltered Svea pretraining and 6.73 % for 4 GT epochs alone. `nemotron-parse-trusted-more` (2 more GT epochs) follows in the same queue (`runs/htr/trusted_pretrain.sh` (deleted, in git history)). Page by page: `runs/htr/curate/prototypes/compare_reads.py`; details in CURATION.md.
 - The control experiment (15 Nov 10:01): one epoch of pretraining on 53,490 unfiltered Svea pool pages, then the GT
   fine-tune as `nemotron-parse-all`: **7.18 %** (WER 19.4 %) against 7.55 %; 4 GT epochs alone gave 6.73 %. Details
   and the split by collection: CURATION.md.
@@ -684,7 +684,7 @@ The same evening (11 Nov, 20:30–21:45):
 
 ### Throwaway analysis scripts
 
-In `runs/htr/analysis/` (on disk, not in git). Once a curation step is chosen, it moves into `lion_data_prep`.
+In `runs/htr/analysis/` (the scripts below: deleted, in git history; the tables stay on disk). Once a curation step is chosen, it moves into `lion_data_prep`.
 - `features.py OUT.parquet WORKERS`: the line table (about 9 min on 24 low-priority workers; training did not slow).
 - `sheet.py TABLE FLAG OUT.png`: contact sheets of flagged lines.
 - `align.py`: the edit operations of a reading.
@@ -726,7 +726,7 @@ queued above. Then:
      all seven test sets. It also saw knowledge that the fine-tune data lacked fade.
 5. **Jev picks the better of our reading and TrOCR's.**
    - Best of the two is 3.24 % against TrOCR's 4.54 % on the test lines, and 5.36 % against 7.01 % out of domain.
-   - Measured 11 Nov (`runs/htr/verify/jev_pick.py` → `runs/htr/jev_pick/`; run without the user asking, which they
+   - Measured 11 Nov (`runs/htr/verify/jev_pick.py` (deleted, in git history) → `runs/htr/jev_pick/`; run without the user asking, which they
      objected to): on the 5,000 `test_0050` lines the readings differ on 2,160; where one is better (1,891) Jev
      picked it on 1,146 (61 %), where exactly one is right (909) on 588 (65 %). Corpus CER: TrOCR 3.58 %, ours 5.64 %
      as read (3.92 % loops cut), Jev's picks 4.02 % (3.45 % loops cut: it kept one of our three loops), perfect
