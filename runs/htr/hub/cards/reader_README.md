@@ -123,7 +123,7 @@ A page that ends with `finish_reason == "length"` is incomplete and should be re
 | The processor with the DFlash2 draft | 5.32 % | 0 |
 | Transformers, `no_repeat_ngram_size=10` | 5.23 % | 0 |
 
-The processor is one GPU kernel a step (about 0.02 ms) and costs no measurable speed (see Speed). It is written for vLLM's Model Runner V2 and tested on `0.33.0rc1.dev234` only. A request can set its own length with `"vllm_xargs": {"no_repeat_ngram_size": N}` (0 turns it off). Without the processor, keep the built-in detector in the request (`"repetition_detection": {"min_pattern_size": 4, "max_pattern_size": 120, "min_count": 6}`), or a looping page runs to the token limit.
+The processor is one GPU kernel a step (about 0.02 ms) and costs no measurable speed (see Speed). It is written for vLLM's Model Runner V2 and tested on `0.33.0rc1.dev234` and on vLLM main `0.35.0rc1.dev833` (12 Dec 2026). A request can set its own length with `"vllm_xargs": {"no_repeat_ngram_size": N}` (0 turns it off). Without the processor, keep the built-in detector in the request (`"repetition_detection": {"min_pattern_size": 4, "max_pattern_size": 120, "min_count": 6}`), or a looping page runs to the token limit.
 
 ### vLLM with the DFlash2 draft
 
