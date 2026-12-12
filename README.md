@@ -2,8 +2,8 @@
 
 # Diffu
 
-Synthetic archive pages with ground truth, to train page-reading vision-language models end to end (Unlimited-OCR 2,
-with MiniCPM-OCR as the crop control): millions of whole pages, each from a layout (a PAGE or ALTO file, or boxes), a
+Synthetic archive pages with ground truth, to train page-reading vision-language models end to end (our page reader
+is a fine-tuned Nemotron 3.5 Parse: "Serving the page reader" below): millions of whole pages, each from a layout (a PAGE or ALTO file, or boxes), a
 text and a sample page whose paper, scan and pen it takes. Every page comes with its labels (ALTO and PAGE XML, and
 the page readers' own formats); every drawn line is read back by an HTR model and the labels mark the lines that came
 out wrong.
@@ -50,8 +50,9 @@ Everything that draws is a Modular Diffusers pipeline: our blocks around a model
   Gradio canvas, and the demo Space (`space/`, `publish_space.sh`).
 - **`packages/runner`** (diffu-runner): `diffu-run` and `diffu-run-export`, pages drawn on a Ray cluster into a Lance
   table. [docs/RAY.md](docs/RAY.md), [docs/INFERENCE.md](docs/INFERENCE.md)
-- **`packages/htr_train`** (diffu-htr-train): `htr-train` and `htr-eval`: Unlimited-OCR 2, MiniCPM-OCR, its
-  proof-reader Jev and a DSpark draft, each tool in its own environment. [docs/HTR_TRAIN.md](docs/HTR_TRAIN.md),
+- **`packages/htr_train`** (diffu-htr-train): `htr-train`, `htr-eval` and `htr-nemotron-parse`: the page reader
+  (Nemotron 3.5 Parse), and the earlier routes (Unlimited-OCR 2, LightOnOCR-3, MiniCPM-OCR, its proof-reader Jev, a
+  DSpark draft), each tool in its own environment. [docs/HTR_TRAIN.md](docs/HTR_TRAIN.md),
   the runs in [docs/HTR_RUNS.md](docs/HTR_RUNS.md)
 - **`packages/curate`** (diffu-curate): `diffu-curate`, the pools of old-labelled scans scored page by page in a Lance
   table and sampled into training sets. [docs/CURATION.md](docs/CURATION.md)
@@ -61,10 +62,10 @@ Everything that draws is a Modular Diffusers pipeline: our blocks around a model
 ```
 jobs/         spark_guard.sh (one GPU job at a time on the DGX Spark, 128 GB shared by CPU and GPU),
               moss/ (MOSS-Image training on the Spark; a Slurm example for the HPC run)
-deploy/       kuberay/ (the manifests of docs/INFERENCE.md)
+deploy/       kuberay/ and sglang/ (the manifests of docs/INFERENCE.md)
 docs/         MOSS.md (the model and its training), MOSS_RUNS.md (the experiment log), MOSS_AUDIT.md (why the hand
               did not follow, 11 Nov), MOSS_HPC.md (the HPC runbook), PIPELINE.md, INFERENCE.md, RAY.md,
-              HTR_TRAIN.md (with HTR_RUNS.md, HTR_HANDOVER.md), CURATION.md
+              HTR_TRAIN.md (with HTR_RUNS.md, HTR_HANDOVER.md), CURATION.md, SERVING.md (the page reader in vLLM)
 conftest.py   test fixtures shared by the members (pages, a scanned form, tiny random models)
 TODO.md       open work
 ```

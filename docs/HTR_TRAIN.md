@@ -1,5 +1,10 @@
 # Training the readers (htr-train)
 
+**Now (since 14 Nov):** the page reader is Nemotron 3.5 Parse, trained by `htr-nemotron-parse` (below); it won the
+whole-page comparison ([HTR_RUNS.md](HTR_RUNS.md), "Whole-page readers on 200 test pages") and is served as
+[SERVING.md](SERVING.md) describes. The four roles described next are the earlier line and page routes; their code
+stays until CURATION E73's second phase decides on it.
+
 Think of four people working on one archive. **Unlimited-OCR 2** is the scribe who copies a whole page in one go and
 notes where each paragraph sits and what it is: our page reader. **MiniCPM-OCR** is a fast copyist handed one strip
 of the page at a time (a line, or a paragraph): our line and region recogniser. **MiniCPM-OCR-Jev** is the

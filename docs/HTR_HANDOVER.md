@@ -1,5 +1,9 @@
 # Handover: training MiniCPM-OCR, Jev and a DSpark draft on other hardware
 
+**Superseded, kept for the MiniCPM-OCR routes' fixes:** this is the 4 Nov state. The page reader is now Nemotron 3.5
+Parse ([HTR_TRAIN.md](HTR_TRAIN.md), [SERVING.md](SERVING.md)); what runs and what is open: [CURATION.md](CURATION.md),
+"Start here".
+
 For a session (or a person) picking up the reader training on another machine. [HTR_TRAIN.md](HTR_TRAIN.md) has
 the design (recipes, data variants, why each tool); this page has the state as of 4 Nov 2026, what broke in the first
 real runs and how to get around it, and the order to run things in. The full GT-Lejonet runs since then (what runs on

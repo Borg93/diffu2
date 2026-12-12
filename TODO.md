@@ -6,7 +6,7 @@ done before, with its measurements, is in git history (`git log -p -- TODO.md`).
 ## Direction
 
 - **The product**: millions of synthetic whole pages with their ALTO/PAGE, to train a page-reading VLM end to end
-  (**Unlimited-OCR 2**, fine-tuned with ms-swift; MiniCPM-OCR 1.0 as the region-crop control). Any template (a PAGE/ALTO
+  (our page reader, a fine-tuned **Nemotron 3.5 Parse**: [docs/SERVING.md](docs/SERVING.md)). Any template (a PAGE/ALTO
   file or a box layout) x any text x any look and hand (a sample page, or a hand's LoRA), each chosen independently and
   aimed at what the reader reads badly.
 - **MOSS-Image is the model** (Apache-2.0; our own implementation and training). The prize: a MOSS-Image fine-tune
@@ -214,50 +214,12 @@ done before, with its measurements, is in git history (`git log -p -- TODO.md`).
 - [ ] `diffu-run` writes ALTO and PAGE only: the page readers' formats come from `diffu-reader-set --xml` on its export.
 - [ ] The runner's draw test should call `run()`; its direct imports (numpy, pillow) declared.
 
-## Line reader against the Swedish Lion TrOCR (dmlpai01)
+## The readers (dmlpai01)
 
-What runs, what is queued, the numbers and the reasons: [docs/HTR_RUNS.md](docs/HTR_RUNS.md).
-
-- [ ] `minicpm-all` to its end (around 01:00 Tue 10 Nov). Then the queue runs by itself: scoring, the reader published,
-      Jev trained and published, the DSpark draft trained and published (`after_minicpm.sh`).
-- [ ] Every test line (88,317) read by both readers, CER by collection and by page, each bad page's reason.
-- [ ] Collections drawn at n^0.7, repeats capped at about 4, in `lion_data_prep`, and more lines in the scarce hands
-      (diffu-moss LoRAs, curated batch lines). Then a continued fine-tune, measured by collection and out of domain
-      (docs/HTR_RUNS.md, "The data itself": label hygiene, thin crops and overrunning labels measured as not worth it).
-- [ ] Curation of the batch output (about 1M documents): a page-level detection check, then the agreement filter and
-      Jev, per-collection coverage, a human-review sample, a machine-label mark in the set builder.
-- [ ] Pretraining on the curated batch (plus diffu-moss pages in the weak hands), then fine-tuning on the GT.
-- [ ] Jev choosing between our reading and TrOCR's (best of the two: 3.24 % against TrOCR's 4.54 %).
-- [ ] The draft's served speed-up on lines and regions.
-
-## Page readers
-
-- [ ] Unlimited-OCR 2 (remote code allowed, pinned revision, its `save_results` path never called; transformers 4.52.1 in
-      its own environment; ms-swift from main) and MiniCPM-OCR 1.0 (its own environment, transformers >= 5.21): base
-      readings of the GT test pages (`--split-from-gt-test-lists`; pages the generator trained on excluded), scored by
-      page CER in reading order and order-free, per line, layout (blocks, labels, order); errors sliced by collection,
-      region kind and image quality. Then LoRA fine-tunes on real GT, then synthetic pages aimed at the weak slices (at
-      most 1:1, compared against real-only on held-out real pages).
-- [ ] Check the Unlimited-OCR 2 and MiniCPM-OCR sets against a few base-model outputs on our pages, for format only:
-      the box grid (0-1000 as its post-processing clamps; v1's documentation says 0-999), whether `<PAGE>` follows the
-      last block with no line break, and whether a paragraph's line breaks are kept.
-- [ ] A reader set of the whole GT (~30,000 scans, about 1.7 hours on one core).
-- [ ] htr-train ([docs/HTR_TRAIN.md](docs/HTR_TRAIN.md)) GPU smoke runs on the Spark, one guarded job at a time, after
-      the smoke sets (10-20 training scans of at least 3 volumes: `diffu-reader-set --task lines|elements|parse`,
-      `htr-train split-dev`, `htr-train jev-set`): `htr-train smoke` queues MiniCPM-OCR lines and regions, Jev and the
-      Unlimited-OCR 2 LoRA in `~/diffu_queue/htr_smoke.sh`; each passes when a checkpoint is written and the eval loss
-      is finite and falls. Check Jev's load log for a newly initialised `score` (its head must load).
-- [ ] htr-train's envs on HPC (login node), the models staged (`HF_HUB_OFFLINE=1`), a one-node smoke of each full
-      spec, then the full runs: MiniCPM-OCR lines and regions -> Jev -> Unlimited-OCR 2 -> the DSpark draft.
-- [ ] Scaled or native line crops for MiniCPM-OCR: the same 2,000 test lines read by the base model both ways.
-- [ ] The vllm env (x86 first; vLLM at or after #64105, its full commit) and the DSpark smoke
-      (`configs/smoke_vllm/dspark.yaml`), only after a measurement shows decoding dominates line serving time.
-- [ ] htr-train evaluation: predictions (`swift infer`; our generate-only loop for Unlimited-OCR 2), CER/WER by slice,
-      Jev's AUROC, a Jev judge stage beside the read-back (its threshold a setting, default 0.5), publishing
-      checkpoints private under `Gabriel/`.
-- [ ] Does the TrOCR read-back reject correct lines? Measure the share of real held-out lines it tags unclear (CPU, ~10
-      minutes); above 20 %, a line-verification judge (a VLM asked whether a line shows exactly its text) is worth
-      building.
+The line-reader runs against the Swedish Lion TrOCR (MiniCPM-OCR, Jev, the DSpark draft; 4 to 11 Nov) and the
+whole-page reader comparison (Unlimited-OCR 2, LightOnOCR-3, Nemotron 3.5 Parse; 13 to 14 Nov) are done: results in
+[docs/HTR_RUNS.md](docs/HTR_RUNS.md). What is open for the readers and the curation is the one list in
+[docs/CURATION.md](docs/CURATION.md), "Start here".
 
 ## Pages, templates and labels
 
@@ -292,6 +254,9 @@ What runs, what is queued, the numbers and the reasons: [docs/HTR_RUNS.md](docs/
 
 ## Quality control of drawn pages
 
+- [ ] Does the TrOCR read-back reject correct lines? Measure the share of real held-out lines it tags unclear (CPU, ~10
+      minutes); above 20 %, a line-verification judge (a VLM asked whether a line shows exactly its text) is worth
+      building.
 - [ ] Embeddings probed first (TIPSv2-L/SO400m, Nemotron-3.5-Embed-1B): does kNN find the right writer, does a linear
       probe tell real from drawn, as well as the writer-ID CNN? Each later detector adopted only if it beats a label-free
       kNN baseline.

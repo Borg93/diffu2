@@ -1,10 +1,11 @@
 # diffu-htr-train
 
-Training our page and line readers from run specs: Unlimited-OCR 2 (the page reader; LoRA or full), MiniCPM-OCR 1.0
+Training our page and line readers from run specs: Unlimited-OCR 2 (a page reader; LoRA or full), MiniCPM-OCR 1.0
 (the line and region recogniser; OpenBMB's full recipe), MiniCPM-OCR-Jev (the proof-reader that scores whether a crop
 shows a text), a DSpark draft for our fine-tuned MiniCPM-OCR, and two more page readers: LightOnOCR-3-4B (its pages
 grounded as LightOn's client asks for them: [lion_data_prep/README.md](lion_data_prep/README.md)) and Nemotron 3.5 Parse
-(by our own trainer: no tool has the model). The tools (ms-swift, speculators, vLLM, our `htr-nemotron-parse`) each run
+(by our own trainer: no tool has the model; since 14 Nov our page reader, the one published and served:
+[docs/SERVING.md](../../docs/SERVING.md)). The tools (ms-swift, speculators, vLLM, our `htr-nemotron-parse`) each run
 in their own environment under `envs/`; this package is a light workspace member that checks a spec, renders the
 tools' exact commands, launches them on the Spark (under `jobs/spark_guard.sh`) or on Slurm, and builds the sets they
 train on. The design, with every recipe and pin cited, and the hardware estimates: [docs/HTR_TRAIN.md](../../docs/HTR_TRAIN.md).
