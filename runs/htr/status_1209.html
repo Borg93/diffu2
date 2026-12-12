@@ -91,7 +91,21 @@ pre{background:var(--panel);padding:10px 12px;font-size:13px;line-height:1.45;ma
 <div class="key"><span class="m ok">worked</span><span class="m no">did not work, or dropped</span><span class="m op">open or running</span></div>
 </div></header>
 
-<nav class="scroll band" style="padding-block:10px" aria-label="Sections"><a href="#found">New, 11 Dec</a><a href="#chain">The training chain</a><a href="#order">What is left, in order</a><a href="#now">Running now</a><a href="#reader">Reader training</a><a href="#rl">RL</a><a href="#speed">Speed and draft</a><a href="#curation">Curation</a><a href="#publish">Publishing and browser</a><a href="#left">What is left</a></nav>
+<nav class="scroll band" style="padding-block:10px" aria-label="Sections"><a href="#serve12">New, 12 Dec</a><a href="#found">New, 11 Dec</a><a href="#chain">The training chain</a><a href="#order">What is left, in order</a><a href="#now">Running now</a><a href="#reader">Reader training</a><a href="#rl">RL</a><a href="#speed">Speed and draft</a><a href="#curation">Curation</a><a href="#publish">Publishing and browser</a><a href="#left">What is left</a></nav>
+
+<section class="band" id="serve12"><div class="wrap">
+<h2>New, 12 December: the served reader goes from 6.9 to 11.4 pages a second on one card, 22.5 on two, at the same accuracy</h2>
+<table class="stack"><thead><tr><th>Setting (draft of 16, no-repeat rule)</th><th>200 test pages, 64 in flight</th><th>2,000 unseen pages, 128 in flight</th><th>Accuracy</th></tr></thead><tbody>
+<tr><td>Published quick start</td><td class="n">6.93 p/s</td><td class="n"></td><td>reference</td></tr>
+<tr><td>Newest vLLM, compiled encoder, FlashAttention 4</td><td class="n">7.33 p/s</td><td class="n">9.35 p/s</td><td>same</td></tr>
+<tr><td>+ 8-bit attention in the encoder</td><td class="n">8.25 p/s</td><td class="n">10.34 p/s</td><td>same</td></tr>
+<tr><td><b>+ 8-bit weights in the encoder's MLP layers (the default now)</b></td><td class="n"><b>8.98 p/s</b></td><td class="n"><b>11.35 p/s</b></td><td>same: 3.98 to 4.00 % on 954 dev pages in four runs, 4.00 to 4.13 % without 8-bit</td></tr>
+<tr><td>+ 8-bit weights in every encoder layer</td><td class="n">9.43 p/s</td><td class="n">12.08 p/s</td><td>a little worse (4.03 to 4.16 %): not used</td></tr>
+<tr><td><b>Two cards, one server each, behind one Ray Data feed</b></td><td class="n"></td><td class="n"><b>22.5 p/s</b></td><td>same setting</td></tr>
+</tbody></table>
+<p class="note">5 million pages: about 5 days on one card, about 2.6 days on two. Under the production's load a GPU kernel runs 98.9 % of the time; the encoder's attention is 46 % of it, its matrix products 34 %, the text decoder under 5 %. vLLM's own benchmark gives the same gain (8.8 against 7.2 pages a second). A fine-tune without 8-bit scales calibrates itself the first time it is served (about 3 minutes).</p>
+<p class="note">Measured and of no use: the Hub's FlashAttention 4 kernel (the same time as vLLM's copy), three other 8-bit matrix kernels (slower or refused), other draft lengths. How to run it: <code>docs/SERVING.md</code> and the model card. Also on 12 Dec: 76 finished one-off scripts, Unlimited-OCR 2 and two lost generator options (UniPC, the first-block cache) were removed from the code.</p>
+</div></section>
 
 <section class="band" id="found"><div class="wrap">
 <h2>New, 11 December: no reward hacking; the served reader lost three pages to a stop rule, now mended</h2>
@@ -208,7 +222,7 @@ uv run --with rapidfuzz --with matplotlib \
 <section class="band" id="now"><div class="wrap">
 <h2>Running now, and when each ends</h2>
 <table class="stack"><thead><tr><th>Job</th><th>Where</th><th>State</th><th>Ends</th></tr></thead><tbody>
-<tr><tr><td>Pretraining on 500,000 recipe pages labelled by our reader (E96)</td><td>GPU 2</td><td>started 9 Dec 19:36; step 6,640 of 15,625 on 11 Dec 08:50, 20 s a step</td><td class="n">~Sun 13 Dec</td></tr>
+<tr><tr><td>Pretraining on 500,000 recipe pages labelled by our reader (E96)</td><td>GPU 2</td><td>started 9 Dec 19:36; step 10,990 of 15,625 on 12 Dec 11:27, 20 s a step (paused about 3 h in all for serving tests)</td><td class="n">~Sun 13 Dec, 13:00</td></tr>
 <tr><td>Then the gold fine-tune and the test pages for E96</td><td>GPU 2</td><td>queued 11 Dec: starts by itself when the pretraining ends, then the test and dev pages, the speed run and the captions as filler</td><td class="n">~Mon 14 Dec</td></tr>
 </tbody></table>
 <p class="note">GPU 1 went back to its owner on 10 Dec. The captions (145,900 of 3.05 million done) continue on GPU 2 only when it is free; at one card they need about 12 days in all.</p>
@@ -273,9 +287,20 @@ uv run --with rapidfuzz --with matplotlib \
 <tr><td>As it was</td><td class="n">3.12 p/s</td><td class="n">6.52 p/s</td><td class="n">6.88 p/s</td></tr>
 <tr><td>Newer attention kernel in the encoder</td><td class="n">3.11</td><td class="n">6.68</td><td class="n">7.05</td></tr>
 <tr><td>Faster preprocessing (identical output)</td><td class="n">3.31</td><td class="n">6.48</td><td class="n">6.91</td></tr>
-<tr><td><b>Both, compiled encoder, image cache off</b></td><td class="n"><b>3.49</b></td><td class="n">6.8</td><td class="n"><b>7.22</b></td></tr>
+<tr><td>Both, compiled encoder, image cache off</td><td class="n"><b>3.55</b></td><td class="n">6.87</td><td class="n">7.23</td></tr>
+<tr><td>Today's vLLM (11 Dec), unchanged</td><td class="n">3.37</td><td class="n">6.53</td><td class="n">6.92</td></tr>
+<tr><td>Today's vLLM, all changes, pages packed in one attention call</td><td class="n">3.43</td><td class="n">6.84</td><td class="n">7.33</td></tr>
+<tr><td><b>Our vLLM, all changes, pages packed (crash fixed)</b></td><td class="n">3.45</td><td class="n">6.88</td><td class="n"><b>7.35</b></td></tr>
 </tbody></table>
 <p class="note">Error rate unchanged (5.3 %). Under load the limit is the card itself: all three are the 300 W edition and run at 55 to 60 % of their clock when loaded, with attention in the encoder taking 54 % of the GPU's time. The newer attention kernel is switched on by hand for now: with several pages in one call it crashed the server for a reason not yet found; one page a call ran clean on 4,200 pages. A smaller page is faster (9.9 p/s at 1,792 high) but costs accuracy.</p>
+<h3>How well the tensor cores are used (11 Dec, measured for 15 s each under the 300 W cap)</h3>
+<table class="stack"><thead><tr><th>Work</th><th>Sustained rate</th><th>Share of the card's best</th></tr></thead><tbody>
+<tr><td>Ideal matrix product (the card's best, sustained)</td><td class="n">265 to 276 TFLOPS</td><td class="n">100 %</td></tr>
+<tr><td>The encoder's matrix products</td><td class="n">218 to 230</td><td class="n">83 %</td></tr>
+<tr><td>The encoder's attention, kernel as it was</td><td class="n">178 to 179</td><td class="n">65 %</td></tr>
+<tr><td>The encoder's attention, newer kernel</td><td class="n">195 to 198</td><td class="n">72 %</td></tr>
+</tbody></table>
+<p class="note">A page costs the encoder about 25 million million operations, so 7.33 pages a second is 184 TFLOPS delivered to the encoder alone, before any text is decoded. Newest versions: PyTorch 2.15 is out but no vLLM release accepts it yet; today's vLLM is no faster by itself, The crash with packed pages was a fault in the kernel code bundled in our vLLM, mended upstream: with the newer code loaded it is clean (4 of 5 runs crashed before, 0 of 3 after).</p>
 <p class="note">The old pipeline (YOLO + TrOCR, its own batching) read the same 200 pages in 312 seconds after loading: 0.64 pages a second. All on one quiet RTX PRO 6000 (E93).</p>
 <table class="stack"><thead><tr><th>Experiment</th><th>Result</th><th>Verdict</th></tr></thead><tbody>
 <tr><td>E50 NVIDIA's serving settings, tuned</td><td>8 drafted tokens best under load; 256 in flight no faster than 128; image stage 86 % of GPU time</td><td><span class="v ok">worked</span></td></tr>
