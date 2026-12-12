@@ -33,10 +33,16 @@ export PYTHONPATH=$PWD/runs/htr/hub/vllm_patches:$PYTHONPATH COMPILE_ENC ENC_FA4
 #   attn  cuDNN FP8 attention with static scales                       10.3 pages/s, running text unchanged
 #   mlp   attn + FP8 weights for the MLP's 54 linear layers             11.35, running text level with the base
 #   all   attn + FP8 weights for all 108 encoder linear layers          12.1, more pages read slightly worse than better
-# Only with the plug-in's class and with scales calibrated for this checkpoint in the model folder (SCALES; how to
-# make them: docs/SERVING.md). A caller that sets these server options itself in EXTRA keeps its own.
+# Only with the plug-in's class and with scales calibrated for this checkpoint in the model folder (SCALES). A caller that sets these server options itself in EXTRA keeps its own.
 FP8=${FP8:-mlp}; SCALES=${SCALES:-$D/fp8_encoder_scales.json}
 case "${EXTRA:-}" in *mm-encoder-attn*|*quantization-config*) FP8=0;; esac
+# CALIBRATE=1 (default): a checkpoint without scales (a fine-tune) gets them first, by runs/htr/hub/fp8_calibrate.sh:
+# a server of its own reads 2,000 pool pages, about 5 minutes, once a checkpoint. When that fails the checkpoint is
+# served without FP8. CALIBRATE=0: never.
+if [ "$ENC_FA4" = 4 ] && [ "$FP8" != 0 ] && [ ! -s "$SCALES" ] && [ "${CALIBRATE:-1}" = 1 ]; then
+  echo "parse_serve: no FP8 scales for $D yet: calibrating (about 5 minutes; CALIBRATE=0 serves without FP8)"
+  GPU=$GPU DRAFT=$DRAFT FRACTION=${FRACTION:-0.45} bash runs/htr/hub/fp8_calibrate.sh "$D" "" "$SCALES" || echo "parse_serve: the calibration failed: serving without FP8"
+fi
 if [ "$ENC_FA4" = 4 ] && [ "$FP8" != 0 ] && [ -s "$SCALES" ]; then
   case $FP8 in mlp) Q='--quantization-config {"targets":{"*model_encoder.encoder.layer.*.mlp.fc?":"fp8_per_tensor"}}';; all) Q='--quantization-config {"targets":{"*model_encoder.encoder.layer.*":"fp8_per_tensor"}}';; *) Q=;; esac
   EXTRA="--mm-encoder-attn-backend FLASHINFER --mm-encoder-attn-dtype fp8 --mm-encoder-fp8-scale-path $SCALES $Q ${EXTRA:-}"

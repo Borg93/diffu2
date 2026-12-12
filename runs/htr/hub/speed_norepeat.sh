@@ -30,7 +30,8 @@ others() {  # processes on the card that are not ours
   done
 }
 give_back() { tmux kill-window -t htr:=$WIN 2>/dev/null; log "another user's process is on GPU $GPU: our server stopped, the run ends here"; exit 3; }
-while [ "$(nvidia-smi --query-compute-apps=gpu_uuid,pid --format=csv,noheader | grep "^$uuid" | grep -c -v -w "${IGNORE_PID:-none}")" -gt 0 ]; do
+# QUIET=0: do not wait for a quiet card (a read that is not a measurement: fp8_calibrate.sh beside another job).
+while [ "${QUIET:-1}" = 1 ] && [ "$(nvidia-smi --query-compute-apps=gpu_uuid,pid --format=csv,noheader | grep "^$uuid" | grep -c -v -w "${IGNORE_PID:-none}")" -gt 0 ]; do
   log "GPU $GPU is in use: waiting for a quiet card"; sleep 120
 done
 tmux has-session -t =htr 2>/dev/null || tmux new-session -d -s htr

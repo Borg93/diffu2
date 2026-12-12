@@ -59,7 +59,7 @@ it chose: `parse_serve: <environment>, compiled encoder 1, encoder attention cla
 | `FRACTION` | share of the card's memory for vLLM (`--gpu-memory-utilization`). 0.5 is enough for 128 pages in flight. |
 | `SEQS` | pages decoding at once (`--max-num-seqs`). 64 saturates the test pages; 128 is what the pool figures use. The decode CUDA graphs are sized from it. |
 | `DRAFT` | DFlash2 draft length, 16 by default; 0 serves without the draft. 8, 16 and 32 read the same pages a second under load. |
-| `FP8` | `mlp` (default), `attn`, `all` or `0`: the rows of the table above. Only when the model folder holds FP8 scales (`SCALES`, by default `MODEL/fp8_encoder_scales.json`): a checkpoint without them is served with `FP8=0`. |
+| `FP8` | `mlp` (default), `attn`, `all` or `0`: the rows of the table above. It needs FP8 scales for the checkpoint (`SCALES`, by default `MODEL/fp8_encoder_scales.json`); a checkpoint without them is calibrated first (`CALIBRATE=0`: served without FP8 instead). |
 | `COMPILE_ENC` | 1: the encoder's layers through `torch.compile` (vLLM's `compile_mm_encoder`). The first start compiles for about a minute; the cache is kept per set of options. 0 turns it off. |
 | `ENC_FA4` | 4: our vLLM plug-in registers one attention class for the encoder (`runs/htr/hub/vllm_patches/encoder_attention_oot.py`, through vLLM's `CustomOp.register_oot`): FlashAttention 4 on this card (vLLM itself picks it on capability 10.x only), and cuDNN's attention fed from the encoder's page bounds, which FP8 attention runs on. 0: vLLM as it is. |
 | `VENV` | another vLLM environment. |
@@ -76,7 +76,10 @@ Check the start-up log for these lines before trusting a number:
 - `Quantizing 54 layers` with `FP8=mlp` (108 with `all`), never `Quantizing 0 layers`,
 - `Backends selected for RadioMBartPrefixForCausalLM` with the kernels you asked for.
 
-**A new checkpoint** (a fine-tune) needs its own scales before FP8 is on for it, about five minutes on a quiet card:
+**A new checkpoint** (a fine-tune) needs its own scales before FP8 is on for it. The launcher makes them by itself
+the first time it serves a folder without `fp8_encoder_scales.json`: a server of its own reads 2,000 pool pages with
+dynamic FP8 scales and vLLM saves what it settled on, about five minutes, once a checkpoint; then the real server
+starts. If that fails the checkpoint is served without FP8, and `CALIBRATE=0` skips it. By hand:
 
 ```bash
 GPU=2 bash runs/htr/hub/fp8_calibrate.sh /path/to/checkpoint      # writes fp8_encoder_scales.json into the folder
