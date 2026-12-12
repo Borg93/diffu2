@@ -1,8 +1,8 @@
 """A page reader's fine-tuning set from a run's images and their elements files: a sample per page in DeepSeek-OCR 2's
 conversation and in PaddleOCR-VL's (the page as Markdown, or its lines spotted), or a sample per element (its crop,
 recognition prompt and text) for PaddleOCR-VL's recogniser; and from PAGE or ALTO files with their scans, the GT's or
-a drawn run's: a page parsed as Unlimited-OCR 2 parses it (an opening's two pages each cut from it, or shown together)
-or read as MiniCPM-OCR reads it (whole, element by element, or line by line, a crop past a pixel budget scaled to it),
+a drawn run's: an opening's two pages each cut from it (at its gutter, or at the fold a cuts file gives), read as
+MiniCPM-OCR reads it (whole, element by element, or line by line, a crop past a pixel budget scaled to it),
 or grounded as LightOnOCR-3 is asked for it (fitted to its 2,048 px, its blocks read back by LightOn's own parser),
 split by the GT's own test lists, less the pages a list leaves out, of the collections asked for (one it does not hold
 refused), its scans read in the order a seed shuffles them, with each sample's meta and each file, scan, page or line
@@ -345,40 +345,26 @@ def _ids(xml: Path, root: Path) -> tuple[str, str]:
     return f"{scan}_left", f"{scan}_right"
 
 
-# On each page's own grid of 0-1000: x of 1000 px as it is, y of 1200 px (20 px is 16.7, so 17)
-LEFT_BLOCKS = (
-    "<PAGE><BLOCK>page_number[880, 17, 960, 50]<FORK>12\n"
-    "<BLOCK>title[200, 67, 900, 117]<FORK>Förteckning öfver gods\n"
-    "<BLOCK>text[200, 167, 900, 267]<FORK>Anno 1715 den 4 maj\nkom för rätten\n"
-    "<BLOCK>aside_text[20, 167, 180, 217]<FORK>Nota"
-)
-RIGHT_BLOCKS = (
-    "<PAGE><BLOCK>text[40, 500, 940, 550]<FORK>Summa 2\n"
-    "<BLOCK>table[40, 333, 940, 433]<FORK>"
-    "<table><tr><td>Namn</td><td>Ort</td></tr><tr><td>Anders</td><td>Bro</td></tr></table>"
-)
-
-
-def test_reader_set_parses_each_page_of_an_opening_as_unlimited_ocr_2_on_the_page_cut_from_its_scan(
+def test_reader_set_grounds_each_page_of_an_opening_as_lightonocr_3_on_the_page_cut_from_its_scan(
     tmp_path: Path,
 ) -> None:
     xml = _opening(tmp_path / "gt")
-    out = tmp_path / "set" / "uocr.jsonl"
+    out = tmp_path / "set" / "lighton.jsonl"
 
-    result = CliRunner().invoke(app, ["--xml", str(tmp_path / "gt"), "--model", "unlimited-ocr-2", "--out", str(out)])
+    result = CliRunner().invoke(app, ["--xml", str(tmp_path / "gt"), "--model", "lightonocr-3", "--out", str(out)])
 
     left, right = _ids(xml, tmp_path / "gt")
-    pages = [(tmp_path / "set" / "uocr_pages" / f"{page}.jpg").resolve() for page in (left, right)]
+    pages = [(tmp_path / "set" / "lighton_pages" / f"{page}.jpg").resolve() for page in (left, right)]
     assert result.exit_code == 0
     assert _lines(out) == [
         {
             "messages": [
-                {"role": "user", "content": "<image>Multi page parsing."},
+                {"role": "user", "content": "<image>grounding"},
                 {"role": "assistant", "content": blocks},
             ],
             "images": [str(page)],
         }
-        for blocks, page in zip((LEFT_BLOCKS, RIGHT_BLOCKS), pages, strict=True)
+        for blocks, page in zip((LEFT_GROUNDING, RIGHT_GROUNDING), pages, strict=True)
     ]
     scan = load_rgb(tmp_path / "gt" / VOLUME / "o.jpg")
     halves = [scan.crop((0, 0, 1000, 1200)), scan.crop((1000, 0, 2000, 1200))]
@@ -389,7 +375,7 @@ def test_reader_set_parses_each_page_of_an_opening_as_unlimited_ocr_2_on_the_pag
     ]
     meta = {"source": "real", "collection": "GT-RA_court_20260101", "volume": "Vol", "scan": "o.jpg", "split": None}
     meta |= NO_CROP
-    assert _lines(tmp_path / "set" / "uocr.meta.jsonl") == [
+    assert _lines(tmp_path / "set" / "lighton.meta.jsonl") == [
         {"id": left, **meta, "side": "left"},
         {"id": right, **meta, "side": "right"},
     ]
@@ -401,23 +387,23 @@ def test_reader_set_cuts_an_opening_at_the_fold_a_cuts_file_gives_and_not_where_
     xml = _opening(tmp_path / "gt")
     cuts = tmp_path / "cuts.json"
     cuts.write_text(json.dumps({"o": 0.51}), encoding="utf-8")
-    out = tmp_path / "set" / "uocr.jsonl"
+    out = tmp_path / "set" / "lighton.jsonl"
 
     result = CliRunner().invoke(
-        app, ["--xml", str(tmp_path / "gt"), "--model", "unlimited-ocr-2", "--cuts", str(cuts), "--out", str(out)]
+        app, ["--xml", str(tmp_path / "gt"), "--model", "lightonocr-3", "--cuts", str(cuts), "--out", str(out)]
     )
 
     left, right = _ids(xml, tmp_path / "gt")
-    pages = [tmp_path / "set" / "uocr_pages" / f"{page}.jpg" for page in (left, right)]
+    pages = [tmp_path / "set" / "lighton_pages" / f"{page}.jpg" for page in (left, right)]
     assert result.exit_code == 0, result.output
     assert [load_rgb(page).size for page in pages] == [(1020, 1200), (980, 1200)]
     assert [sample["messages"][1]["content"] for sample in _lines(out)] == [
-        "<PAGE><BLOCK>page_number[863, 17, 941, 50]<FORK>12\n"
-        "<BLOCK>title[196, 67, 882, 117]<FORK>Förteckning öfver gods\n"
-        "<BLOCK>text[196, 167, 882, 267]<FORK>Anno 1715 den 4 maj\nkom för rätten\n"
-        "<BLOCK>aside_text[20, 167, 176, 217]<FORK>Nota",
-        "<PAGE><BLOCK>text[20, 500, 939, 550]<FORK>Summa 2\n"
-        "<BLOCK>table[20, 333, 939, 433]<FORK>"
+        "![page_number](863,17,941,50)\n12\n\n"
+        "![title](196,67,882,117)\n## Förteckning öfver gods\n\n"
+        "![text](196,167,882,267)\nAnno 1715 den 4 maj\nkom för rätten\n\n"
+        "![aside_text](20,167,176,217)\nNota",
+        "![text](20,500,939,550)\nSumma 2\n\n"
+        "![table](20,333,939,433)\n"
         "<table><tr><td>Namn</td><td>Ort</td></tr><tr><td>Anders</td><td>Bro</td></tr></table>",
     ]
 
@@ -426,30 +412,6 @@ def _mean_difference(a: Image.Image, b: Image.Image) -> float:
     """How far apart two images of one size are, on average, in levels of 255 (JPEG's loss is a level or so; the two
     halves of the opening's scan are some 127 apart in green)."""
     return float(np.abs(np.asarray(a, dtype=np.int16) - np.asarray(b, dtype=np.int16)).mean())
-
-
-def test_reader_set_parses_an_opening_as_unlimited_ocr_2_in_one_sample_of_its_two_pages(tmp_path: Path) -> None:
-    xml = _opening(tmp_path / "gt")
-    out = tmp_path / "set" / "uocr.jsonl"
-
-    result = CliRunner().invoke(
-        app, ["--xml", str(tmp_path / "gt"), "--model", "unlimited-ocr-2", "--task", "opening", "--out", str(out)]
-    )
-
-    left, right = _ids(xml, tmp_path / "gt")
-    assert result.exit_code == 0
-    assert _lines(out) == [
-        {
-            "messages": [
-                {"role": "user", "content": "<image><image>Multi page parsing."},
-                {"role": "assistant", "content": LEFT_BLOCKS + RIGHT_BLOCKS},
-            ],
-            "images": [str((tmp_path / "set" / "uocr_pages" / f"{page}.jpg").resolve()) for page in (left, right)],
-        }
-    ]
-    assert [(row["id"], row["side"]) for row in _lines(tmp_path / "set" / "uocr.meta.jsonl")] == [
-        (digest(xml.relative_to(tmp_path / "gt").as_posix()), None)
-    ]
 
 
 def test_reader_set_reads_each_page_of_an_opening_whole_as_minicpm_ocr_reads_it(tmp_path: Path) -> None:
@@ -566,8 +528,8 @@ def test_reader_set_writes_each_text_line_of_an_opening_as_minicpm_ocr_reads_a_l
     ]
 
 
-# On each page's own grid of 0-1000 (as LEFT_BLOCKS and RIGHT_BLOCKS), each element's LightOnOCR-3 label and box, then
-# its Markdown on the next line
+# On each page's own grid of 0-1000: x of 1000 px as it is, y of 1200 px (20 px is 16.7, so 17); each element's
+# LightOnOCR-3 label and box, then its Markdown on the next line
 LEFT_GROUNDING = (
     "![page_number](880,17,960,50)\n12\n\n"
     "![title](200,67,900,117)\n## Förteckning öfver gods\n\n"
@@ -1029,15 +991,15 @@ def test_reader_set_leaves_out_the_pages_a_list_names_by_path_or_by_page_pair_id
     left, right = _ids(opening, gt)
     exclude = tmp_path / "trained_on.txt"
     exclude.write_text(f"# the generator's pages\n{single.relative_to(gt).as_posix()}\n\n{right}\n", encoding="utf-8")
-    out = tmp_path / "set" / "uocr.jsonl"
+    out = tmp_path / "set" / "lighton.jsonl"
 
     result = CliRunner().invoke(
-        app, ["--xml", str(gt), "--model", "unlimited-ocr-2", "--exclude", str(exclude), "--out", str(out)]
+        app, ["--xml", str(gt), "--model", "lightonocr-3", "--exclude", str(exclude), "--out", str(out)]
     )
 
     assert result.exit_code == 0
-    assert [row["id"] for row in _lines(tmp_path / "set" / "uocr.meta.jsonl")] == [left]
-    assert _lines(tmp_path / "set" / "uocr.skipped.jsonl") == [
+    assert [row["id"] for row in _lines(tmp_path / "set" / "lighton.meta.jsonl")] == [left]
+    assert _lines(tmp_path / "set" / "lighton.skipped.jsonl") == [
         {"labels": str(single), "side": None, "reason": "excluded", "error": "", "id": ""},
         {"labels": str(opening), "side": "right", "reason": "excluded", "error": "", "id": ""},
     ]
@@ -1077,7 +1039,7 @@ def test_reader_set_reads_a_drawn_runs_pages_from_their_page_files_and_from_alto
     (files / "p1.page.xml").write_text(to_page_xml(_drawn(lines, "p1.jpg")), encoding="utf-8")
     if listed is not None:  # a list of the files, read from its folder
         (files / "pages.txt").write_text(listed, encoding="utf-8")
-    out = tmp_path / "set" / "uocr.jsonl"
+    out = tmp_path / "set" / "lighton.jsonl"
 
     result = CliRunner().invoke(
         app,
@@ -1085,7 +1047,7 @@ def test_reader_set_reads_a_drawn_runs_pages_from_their_page_files_and_from_alto
             "--xml",
             str(files if listed is None else files / "pages.txt"),
             "--model",
-            "unlimited-ocr-2",
+            "lightonocr-3",
             "--out",
             str(out),
         ],
@@ -1093,10 +1055,10 @@ def test_reader_set_reads_a_drawn_runs_pages_from_their_page_files_and_from_alto
 
     assert result.exit_code == 0
     assert [row["messages"][1]["content"] for row in _lines(out)] == [
-        "<PAGE><BLOCK>title[100, 100, 900, 150]<FORK>Anno 1650\n<BLOCK>text[100, 200, 900, 250]<FORK>Tå laga tingh",
-        "<PAGE><BLOCK>text[100, 100, 900, 150]<FORK>Anno 1650\n<BLOCK>text[100, 200, 900, 250]<FORK>Tå laga tingh",
+        "![title](100,100,900,150)\n## Anno 1650\n\n![text](100,200,900,250)\nTå laga tingh",
+        "![text](100,100,900,150)\nAnno 1650\n\n![text](100,200,900,250)\nTå laga tingh",
     ]
-    assert _lines(tmp_path / "set" / "uocr.meta.jsonl") == [
+    assert _lines(tmp_path / "set" / "lighton.meta.jsonl") == [
         {
             "id": digest(f"{page}.{kind}.xml"),
             "source": "synthetic",
@@ -1109,7 +1071,7 @@ def test_reader_set_reads_a_drawn_runs_pages_from_their_page_files_and_from_alto
         }
         for page, kind in (("p1", "page"), ("p2", "alto"))
     ]
-    assert _lines(tmp_path / "set" / "uocr.skipped.jsonl") == []
+    assert _lines(tmp_path / "set" / "lighton.skipped.jsonl") == []
 
 
 def test_reader_set_records_each_file_scan_or_page_it_leaves_out_and_why(

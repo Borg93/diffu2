@@ -10,8 +10,7 @@ region and each table one element, in reading order. :func:`to_markdown` is the 
 under the other, a heading after ``## ``, a table as HTML), :func:`to_grounded_markdown` is DeepSeek-OCR 2's grounded
 form of it (each element under its label and box), :func:`to_spotting` is PaddleOCR-VL's spotting of the page (each
 line's text and box), and the elements themselves, as JSON, are PaddleOCR-VL's layout elements (each with its
-PP-DocLayoutV3 category, its box and the prompt and text its recogniser reads its crop with). :func:`to_unlimited_ocr`
-is pages as Unlimited-OCR 2 parses them (each element a block: its label, its box and its lines), :func:`to_plain_text`
+PP-DocLayoutV3 category, its box and the prompt and text its recogniser reads its crop with). :func:`to_plain_text` is
 a page as MiniCPM-OCR reads it whole, and :func:`minicpm_ocr_recognition` an element's crop as MiniCPM-OCR reads it.
 :func:`to_lightonocr_grounding` is a page as LightOnOCR-3 grounds it (each element its label and box, then its
 Markdown).
@@ -422,21 +421,6 @@ GROUNDING_LABELS: dict[LineKind, str] = {
     LineKind.SIGNATURE_MARK: "text",
 }
 
-# Unlimited-OCR 2's block labels for each kind of element, of those it was trained on (Unlimited-OCR issue #51; its
-# post-processing, utils/process_unlimitedOCR2.py, reads the same): a heading is a title, written without a <LEVELn>
-# as its own Transformers output writes one (issue #114), and page furniture under the text a footer, as above.
-UNLIMITED_OCR_LABELS: dict[LineKind, str] = {
-    LineKind.BODY: "text",
-    LineKind.TABLE: "table",
-    LineKind.HEADING: "title",
-    LineKind.MARGINALIA: "aside_text",
-    LineKind.PAGE_NUMBER: "page_number",
-    LineKind.HEADER: "header",
-    LineKind.FOOTER: "footer",
-    LineKind.CATCH_WORD: "footer",
-    LineKind.SIGNATURE_MARK: "footer",
-}
-
 # LightOnOCR-3's block labels for each kind of element, of those its model card lists ("Prompt Modes", LightOnOCR-3-4B
 # at b71010f0): a heading is a title (its text carrying its own "#", as LightOn's ParseBench provider reads a title), a
 # margin note aside text ("marginal or side text outside the main text flow"), and page furniture under the text a
@@ -455,7 +439,6 @@ LIGHTONOCR_LABELS: dict[LineKind, str] = {
 
 GROUNDING_SCALE = 999  # DeepSeek-OCR's boxes: on 0-999 of the image's width and height, as its decoder divides them
 SPOTTING_SCALE = 1000  # PaddleOCR-VL's spotted boxes: <|LOC_0|> to <|LOC_1000|> of the image's width and height
-UNLIMITED_OCR_SCALE = 1000  # Unlimited-OCR 2's blocks: on 0-1000 of the page, as its post-processing clamps them
 LIGHTONOCR_SCALE = 1000  # LightOnOCR-3's blocks: on 0-1000 of the page's width and height, as its client reads them
 
 # PaddleOCR-VL's prompts: a crop or a page read as text, a crop as a table (OTSL), a page's lines spotted
@@ -463,7 +446,6 @@ OCR_PROMPT = "OCR:"
 TABLE_PROMPT = "Table Recognition:"  # MiniCPM-OCR's for a table's crop too
 SPOTTING_PROMPT = "Spotting:"
 TEXT_PROMPT = "Text Recognition:"  # MiniCPM-OCR's for a text region's crop or a whole page (its model card)
-PARSE_PROMPT = "Multi page parsing."  # Unlimited-OCR 2's after its pages' images, one page or several (its README)
 LIGHTONOCR_GROUNDING_PROMPT = "grounding"  # LightOnOCR-3's after the page's image for its blocks (its model card)
 
 
@@ -693,22 +675,6 @@ def to_spotting(page: PageElements) -> str:
 def _lines(element: PageElement) -> str:
     """An element's lines one under the other, a table's cell by cell."""
     return "\n".join(line.text for line in element.lines)
-
-
-def _block(element: PageElement, page: PageElements) -> str:
-    """An element as Unlimited-OCR 2 parses it: ``<BLOCK>``, its label, its box on 0-1000 of the page and after
-    ``<FORK>`` its lines one under the other, a table as HTML."""
-    box = ", ".join(str(value) for value in _on_grid(element.box, page, UNLIMITED_OCR_SCALE))
-    content = _html_table(_table_grid(element.lines)) if element.kind is LineKind.TABLE else _lines(element)
-    return f"<BLOCK>{UNLIMITED_OCR_LABELS[element.kind]}[{box}]<FORK>{content}"
-
-
-def to_unlimited_ocr(pages: list[PageElements]) -> str:
-    """Pages as Unlimited-OCR 2 parses them, in the order its images are shown: each a ``<PAGE>`` and its elements in
-    reading order, a block each, one a line (``<BLOCK>text[x0, y0, x1, y1]<FORK>...``), as its Transformers output
-    writes a page (Unlimited-OCR issue #114); the next page's ``<PAGE>`` follows its last block, as its post-processing
-    reads pages apart."""
-    return "".join("<PAGE>" + "\n".join(_block(element, page) for element in page.elements) for page in pages)
 
 
 def _lightonocr_block(element: PageElement, page: PageElements) -> str:

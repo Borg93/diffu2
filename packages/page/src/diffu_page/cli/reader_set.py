@@ -17,12 +17,6 @@ is taught a page whole, as pages will be sent to it.
   (:func:`diffu_page.page.labels.to_spotting`); ``--task elements`` a sample per layout element, for its recogniser:
   the element's crop, cut from its page into ``<out stem>_crops/`` as ``<page id>_<k>.png``, its recognition prompt
   (``OCR:`` or ``Table Recognition:``) and the text it reads there (a table as OTSL).
-- ``unlimited-ocr-2``: as ms-swift fine-tunes Unlimited-OCR 2 (``messages`` and ``images``; its model type
-  ``unlimited-ocr`` and template ``unlimited_ocr``, which shows each ``<image>`` as ``<PAGE><image>``, the prompt its
-  own inference sends). ``--task parse`` (the default) a sample per page, asked ``<image>Multi page parsing.`` and
-  answered with ``<PAGE>`` and a block per element (:func:`diffu_page.page.labels.to_unlimited_ocr`); ``--task
-  opening`` a sample per scan, its pages its images in reading order (an opening's two:
-  ``<image><image>Multi page parsing.``), answered with a ``<PAGE>`` each.
 - ``minicpm-ocr``: as ms-swift fine-tunes MiniCPM-OCR 1.0 (model type and template ``minicpm_ocr``, which puts a line
   break after each image). ``--task elements`` (the default) a sample per element, its crop asked
   ``<image>Text Recognition:`` and answered with its lines, a table's asked ``<image>Table Recognition:`` and answered
@@ -66,8 +60,8 @@ doubt or comment, as a TrOCR baseline trained on the GT cuts and keeps its lines
 that many processes, the set the same. ``<out stem>.options.json`` records every option and what the set came to.
 
     diffu-reader-set --run runs/pages --model deepseek-ocr-2 --out data/readers/deepseek_ocr_2.jsonl
-    diffu-reader-set --xml ~/Desktop/data/GT-Lejonet_HTR_202602 --model unlimited-ocr-2 --split-from-gt-test-lists \\
-        --exclude data/readers/generator_pages.txt --out data/readers/unlimited_ocr_2.jsonl
+    diffu-reader-set --xml ~/Desktop/data/GT-Lejonet_HTR_202602 --model nemotron-parse --split-from-gt-test-lists \\
+        --exclude data/readers/generator_pages.txt --out data/readers/nemotron_parse.jsonl
     diffu-reader-set --xml ~/Desktop/data/GT --model minicpm-ocr --task lines --max-crop-pixels 200704 \\
         --split-from-gt-test-lists --out data/readers/minicpm_lines.jsonl
 """
@@ -111,7 +105,6 @@ from diffu_page.output import console
 from diffu_page.page.labels import (
     LIGHTONOCR_GROUNDING_PROMPT,
     OCR_PROMPT,
-    PARSE_PROMPT,
     SPOTTING_PROMPT,
     TEXT_PROMPT,
     ElementLine,
@@ -125,7 +118,6 @@ from diffu_page.page.labels import (
     to_markdown,
     to_plain_text,
     to_spotting,
-    to_unlimited_ocr,
 )
 from diffu_page.page.nemotron_parse import TASK_PROMPT, fit_page, to_nemotron_parse
 
@@ -137,7 +129,6 @@ class Reader(StrEnum):
 
     DEEPSEEK_OCR_2 = "deepseek-ocr-2"
     PADDLEOCR_VL = "paddleocr-vl"
-    UNLIMITED_OCR_2 = "unlimited-ocr-2"
     MINICPM_OCR = "minicpm-ocr"
     LIGHTONOCR_3 = "lightonocr-3"
     NEMOTRON_PARSE = "nemotron-parse"
@@ -145,8 +136,8 @@ class Reader(StrEnum):
 
 class Task(StrEnum):
     """What a set teaches its reader: a whole page grounded (DeepSeek-OCR 2), as Markdown or plain text, its lines
-    spotted (PaddleOCR-VL) or parsed into blocks (Unlimited-OCR 2), a scan's pages parsed together (Unlimited-OCR 2's
-    opening), or each element's or line's crop (a recogniser's); ``grounding`` a page in LightOnOCR-3's blocks."""
+    spotted (PaddleOCR-VL) or parsed into blocks (Nemotron 3.5 Parse), or each element's or line's crop (a
+    recogniser's); ``grounding`` a page in LightOnOCR-3's blocks."""
 
     GROUNDED = "grounded"
     MARKDOWN = "markdown"
@@ -155,14 +146,12 @@ class Task(StrEnum):
     ELEMENTS = "elements"
     LINES = "lines"
     PARSE = "parse"
-    OPENING = "opening"
     GROUNDING = "grounding"
 
 
 TASKS: dict[Reader, tuple[Task, ...]] = {  # the tasks each reader is fine-tuned on, its default first
     Reader.DEEPSEEK_OCR_2: (Task.GROUNDED, Task.MARKDOWN),
     Reader.PADDLEOCR_VL: (Task.PAGE, Task.SPOTTING, Task.ELEMENTS),
-    Reader.UNLIMITED_OCR_2: (Task.PARSE, Task.OPENING),
     Reader.MINICPM_OCR: (Task.ELEMENTS, Task.LINES, Task.PAGE),
     Reader.LIGHTONOCR_3: (Task.GROUNDING, Task.PAGE),
     Reader.NEMOTRON_PARSE: (Task.PARSE,),
@@ -198,11 +187,6 @@ class PageFormat(BaseModel):
     fit: Callable[[Image.Image], Image.Image] | None = None
 
 
-def _parsed(page: PageElements) -> str:
-    """A page alone as Unlimited-OCR 2 parses it."""
-    return to_unlimited_ocr([page])
-
-
 # DeepSeek-OCR 2's prompts for a document and for one without layouts, without the trailing space its model card shows
 # (its own inference strips a turn's content, so the model never reads one there); the others after the image's
 # placeholder, as PaddleFormers' samples and ms-swift's write it
@@ -213,7 +197,6 @@ PAGE_FORMATS: dict[tuple[Reader, Task], PageFormat] = {
     (Reader.DEEPSEEK_OCR_2, Task.MARKDOWN): PageFormat(prompt="<image>\nFree OCR.", answer=to_markdown),
     (Reader.PADDLEOCR_VL, Task.PAGE): PageFormat(prompt=f"<image>{OCR_PROMPT}", answer=to_markdown),
     (Reader.PADDLEOCR_VL, Task.SPOTTING): PageFormat(prompt=f"<image>{SPOTTING_PROMPT}", answer=to_spotting),
-    (Reader.UNLIMITED_OCR_2, Task.PARSE): PageFormat(prompt=f"<image>{PARSE_PROMPT}", answer=_parsed),
     (Reader.MINICPM_OCR, Task.PAGE): PageFormat(prompt=f"<image>{TEXT_PROMPT}", answer=to_plain_text),
     # LightOnOCR-3's two modes as its client asks them (lightonocr/client.py): the image, then "grounding" right after
     # it for the blocks, or the image alone for the Markdown
@@ -275,7 +258,6 @@ def chat_sample(prompt: str, answer: str, images: list[Path]) -> Sample:
 SAMPLE_SHAPES: dict[Reader, Callable[[str, str, list[Path]], Sample]] = {
     Reader.DEEPSEEK_OCR_2: deepseek_sample,
     Reader.PADDLEOCR_VL: chat_sample,
-    Reader.UNLIMITED_OCR_2: chat_sample,
     Reader.MINICPM_OCR: chat_sample,
     Reader.LIGHTONOCR_3: chat_sample,
     Reader.NEMOTRON_PARSE: chat_sample,
@@ -447,17 +429,6 @@ def line_samples(
     return samples
 
 
-def opening_sample(scan: ReaderScan, pages: Path) -> tuple[Sample, SampleMeta]:
-    """A scan as Unlimited-OCR 2 parses a document: its pages' images in reading order (an opening's two), asked
-    ``<image><image>Multi page parsing.``, answered with a ``<PAGE>`` each; its meta its page's, or for two pages the
-    left one's, its id the scan's and its side None."""
-    images = [page_image(page, pages) for page in scan.pages]
-    answer = to_unlimited_ocr([page.elements for page in scan.pages])
-    first = scan.pages[0].meta
-    meta = first if len(scan.pages) == 1 else first.model_copy(update={"id": scan.id, "side": None})
-    return chat_sample("<image>" * len(images) + PARSE_PROMPT, answer, images), meta
-
-
 type SampleOrSkipped = tuple[Sample, SampleMeta] | Skipped  # a sample with its meta, or a line left out
 
 
@@ -470,12 +441,10 @@ def scan_samples(
     max_crop_pixels: int | None = None,
     rules: LineRules | None = None,
 ) -> list[SampleOrSkipped]:
-    """A scan's samples for ``model``'s ``task``, each with its meta, and the lines left out: its pages in one
-    (``opening``), a sample per element of each page (``elements``) or per line (``lines``), else a sample per page;
+    """A scan's samples for ``model``'s ``task``, each with its meta, and the lines left out: a sample per element of
+    each page (``elements``) or per line (``lines``), else a sample per page;
     a crop scaled to at most ``max_crop_pixels``, a line cut and kept by ``rules``."""
     match task:
-        case Task.OPENING:
-            return [opening_sample(scan, dirs.pages)]
         case Task.ELEMENTS:
             return [
                 sample
@@ -752,8 +721,7 @@ def reader_set(
         typer.Option(
             help="deepseek-ocr-2: grounded (the grounded Markdown; default) or markdown (Free OCR: the Markdown alone); "
             "paddleocr-vl: page (OCR: the Markdown; default), spotting (each line's text and box) or elements (each "
-            "element's crop, for its recogniser); unlimited-ocr-2: parse (a page's blocks; default) or opening (a "
-            "scan's pages in one sample); minicpm-ocr: elements (each element's crop; default), lines (each text "
+            "element's crop, for its recogniser); minicpm-ocr: elements (each element's crop; default), lines (each text "
             "line's crop, in <out stem>_lines) or page (its plain text); lightonocr-3: grounding (each element's label "
             "and box, then its Markdown; default) or page (the image alone: the Markdown); nemotron-parse: parse (a "
             "page's blocks, the page scaled as its processor scales it, in <out stem>_pages)"
